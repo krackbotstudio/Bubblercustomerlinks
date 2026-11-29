@@ -421,6 +421,8 @@ class AccountApi {
         'pincode': pincode,
         'addressLine': address,
         'customerPhone': customer.phone,
+        if (AppConfig.brandCode.isNotEmpty) 'brandCode': AppConfig.brandCode,
+        if (AppConfig.brandId.isNotEmpty) 'brandId': AppConfig.brandId,
         if (customer.name?.isNotEmpty == true) 'customerName': customer.name,
         if (customer.email?.isNotEmpty == true) 'customerEmail': customer.email,
       },
