@@ -44,12 +44,18 @@ abstract class BrandColors {
       purpleBright = hsl
           .withLightness((hsl.lightness * 1.25).clamp(0.0, 1.0))
           .toColor();
+    } else {
+      purple = const Color(0xFF5C2786);
+      purpleDeep = const Color(0xFF3D1468);
+      purpleBright = const Color(0xFF7A45B0);
     }
     if (sec != null) {
       purpleSoft = sec;
     } else if (prim != null) {
       final hsl = HSLColor.fromColor(prim);
       purpleSoft = hsl.withLightness(0.92).withSaturation(0.35).toColor();
+    } else {
+      purpleSoft = const Color(0xFFE7D4F6);
     }
   }
 }

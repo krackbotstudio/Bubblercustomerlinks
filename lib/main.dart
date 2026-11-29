@@ -561,6 +561,7 @@ class _CustomerShellState extends State<CustomerShell> {
           final b = await BrandApi(client).loadForSlug(selected.code);
           if (mounted) {
             updateBrowserBranding(b.name, b.displayLogo);
+            BrandColors.setDynamicColors(b.primaryColor, b.secondaryColor);
             setState(() {
               brand = b;
               loading = false;
