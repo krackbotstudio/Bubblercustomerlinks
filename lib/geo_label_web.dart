@@ -18,7 +18,7 @@ Future<String?> detectCurrentPlace() async {
       'https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lng&format=json&addressdetails=1',
     );
     final response = await http
-        .get(uri, headers: {'User-Agent': 'BubblerCustomer/1.0'})
+        .get(uri)
         .timeout(const Duration(seconds: 6));
     if (response.statusCode != 200) return 'Current location';
     final data = jsonDecode(response.body);
@@ -36,5 +36,34 @@ Future<String?> detectCurrentPlace() async {
     return parts.take(2).join(', ');
   } catch (_) {
     return null;
+  }
+}
+
+/// Browser GPS coordinates for the Add Address screen on web.
+Future<(double, double)> detectWebGpsCoordinates() async {
+  try {
+    final position = await html.window.navigator.geolocation.getCurrentPosition(
+      enableHighAccuracy: true,
+      timeout: const Duration(seconds: 12),
+    );
+    final lat = position.coords?.latitude;
+    final lng = position.coords?.longitude;
+    if (lat == null || lng == null) {
+      throw Exception('Unable to retrieve current GPS location.');
+    }
+    return (lat.toDouble(), lng.toDouble());
+  } catch (e) {
+    final text = e.toString().toLowerCase();
+    if (text.contains('denied') || text.contains('permission')) {
+      throw Exception(
+        'Location permission denied. Please allow location access in your browser.',
+      );
+    }
+    if (text.contains('timeout')) {
+      throw Exception('Location request timed out. Please try again.');
+    }
+    throw Exception(
+      'Could not fetch current GPS location. Please allow location access.',
+    );
   }
 }

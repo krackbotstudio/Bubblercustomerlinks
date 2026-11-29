@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'geo_label.dart';
 
 class GpsLocationResult {
   final double latitude;
@@ -26,10 +27,7 @@ const _channel = MethodChannel('com.vcleanlaundry/location');
 
 Future<(double, double)> getCurrentGpsCoordinates() async {
   if (kIsWeb) {
-    throw PlatformException(
-      code: 'UNSUPPORTED',
-      message: 'GPS auto-detection is available on Android and iOS devices.',
-    );
+    return detectWebGpsCoordinates();
   }
   final result = await _channel.invokeMethod<Map>('getCurrentLocation');
   if (result == null) {
@@ -56,7 +54,12 @@ Future<GpsLocationResult> fetchCurrentLocation({http.Client? client}) async {
       'https://nominatim.openstreetmap.org/reverse?lat=$lat&lon=$lng&format=json&addressdetails=1',
     );
     final response = await httpClient
-        .get(uri, headers: {'User-Agent': 'VcleanCustomerApp/1.0 (com.vcleanlaundry)'})
+        .get(
+          uri,
+          headers: kIsWeb
+              ? null
+              : const {'User-Agent': 'VcleanCustomerApp/1.0 (com.vcleanlaundry)'},
+        )
         .timeout(const Duration(seconds: 8));
 
     if (response.statusCode == 200) {
