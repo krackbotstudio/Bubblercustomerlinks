@@ -53,16 +53,13 @@ class VcleanApp extends StatefulWidget {
 }
 
 class _VcleanAppState extends State<VcleanApp> {
-  bool dark = false;
-
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'bubblercustomer',
     onGenerateTitle: (context) => 'bubblercustomer',
     debugShowCheckedModeBanner: false,
     theme: customerTheme(false),
-    darkTheme: customerTheme(true),
-    themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+    themeMode: ThemeMode.light,
     supportedLocales: const [
       Locale('en'),
     ],
@@ -72,9 +69,7 @@ class _VcleanAppState extends State<VcleanApp> {
       GlobalCupertinoLocalizations.delegate,
     ],
     home: CustomerShell(
-      dark: dark,
       startAtLogin: true,
-      toggleTheme: () => setState(() => dark = !dark),
       loadBrand: widget.loadBrand,
       loadBanners: widget.loadBanners,
       loadCatalogue: widget.loadCatalogue,
@@ -87,8 +82,10 @@ class _VcleanAppState extends State<VcleanApp> {
 }
 
 class CustomerShell extends StatefulWidget {
-  final bool dark, enableVideo, startAtLogin;
-  final VoidCallback toggleTheme;
+  final bool enableVideo, startAtLogin;
+  // Dark mode is disabled; always light. Kept as constant false to avoid
+  // touching all widget.dark references in the state class.
+  bool get dark => false;
   final Future<BrandInfo> Function()? loadBrand;
   final Future<List<String>> Function()? loadBanners;
   final CatalogLoader? loadCatalogue;
@@ -97,9 +94,7 @@ class CustomerShell extends StatefulWidget {
   final AccountApi? accountApi;
   const CustomerShell({
     super.key,
-    required this.dark,
     this.startAtLogin = true,
-    required this.toggleTheme,
     this.loadBrand,
     this.loadBanners,
     this.loadCatalogue,
@@ -644,15 +639,6 @@ class _CustomerShellState extends State<CustomerShell> {
                                     ],
                                   ),
                                 ),
-                                NeuIconButton(
-                                  icon: widget.dark
-                                      ? Icons.light_mode
-                                      : Icons.dark_mode,
-                                  tooltip: 'Toggle Dark/Light Mode',
-                                  onPressed: widget.toggleTheme,
-                                  accent: true,
-                                ),
-                                const SizedBox(width: 10),
                                 NeuIconButton(
                                   icon: Icons.notifications_none,
                                   tooltip: 'Notifications',

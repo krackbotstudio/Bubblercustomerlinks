@@ -140,12 +140,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Orders'), findsWidgets);
     await navigate(tester, 0);
-    await tester.tap(find.byTooltip('Toggle Dark/Light Mode'));
-    await tester.pumpAndSettle();
-    expect(
-      Theme.of(tester.element(find.text('Hello'))).brightness,
-      Brightness.dark,
-    );
     await navigate(tester, 3);
     expect(find.text('Welcome'), findsOneWidget);
     await reveal(tester, find.text('Privacy policy'));
