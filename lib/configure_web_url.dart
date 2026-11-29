@@ -9,7 +9,9 @@ void configureAppUrl() {
 void updateBrowserUrl(String path) {
   try {
     final cleanPath = path.startsWith('/') ? path : '/$path';
-    html.window.history.pushState(null, '', cleanPath);
+    if (html.window.location.pathname != cleanPath) {
+      html.window.history.replaceState(null, '', cleanPath);
+    }
   } catch (_) {}
 }
 

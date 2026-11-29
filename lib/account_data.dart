@@ -84,9 +84,13 @@ class CustomerOrder {
       statusCode(text('orderType')) == 'WALK_IN';
   String get services {
     final list = data['serviceTypes'];
-    return list is List && list.isNotEmpty
-        ? list.whereType<String>().map(serviceLabel).join(', ')
-        : serviceLabel(text('serviceType'));
+    if (list is List) {
+      final mapped = list.whereType<String>().map(serviceLabel).where((s) => s.isNotEmpty).toList();
+      if (mapped.isNotEmpty) return mapped.join(', ');
+      return 'NA';
+    }
+    final single = serviceLabel(text('serviceType'));
+    return single.isNotEmpty ? single : 'NA';
   }
 
   int? get due => amount(data['amountToPayPaise']);

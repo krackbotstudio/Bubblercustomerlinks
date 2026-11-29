@@ -73,16 +73,18 @@ class _VcleanAppState extends State<VcleanApp> {
       GlobalWidgetsLocalizations.delegate,
       GlobalCupertinoLocalizations.delegate,
     ],
-    home: CustomerShell(
-      startAtLogin: true,
-      onBrandColorChanged: _onBrandColorChanged,
-      loadBrand: widget.loadBrand,
-      loadBanners: widget.loadBanners,
-      loadCatalogue: widget.loadCatalogue,
-      auth: widget.auth,
-      sessionStore: widget.sessionStore,
-      accountApi: widget.accountApi,
-      enableVideo: widget.enableVideo,
+    onGenerateRoute: (_) => MaterialPageRoute<void>(
+      builder: (_) => CustomerShell(
+        startAtLogin: true,
+        onBrandColorChanged: _onBrandColorChanged,
+        loadBrand: widget.loadBrand,
+        loadBanners: widget.loadBanners,
+        loadCatalogue: widget.loadCatalogue,
+        auth: widget.auth,
+        sessionStore: widget.sessionStore,
+        accountApi: widget.accountApi,
+        enableVideo: widget.enableVideo,
+      ),
     ),
   );
 }
@@ -149,7 +151,7 @@ class _CustomerShellState extends State<CustomerShell> {
     sessionStore = widget.sessionStore ?? platformSessionStore();
     accounts = widget.accountApi ?? AccountApi(CustomerApi(client));
     restoreSession();
-    refreshBrand();
+    if (!showBrandSelector) refreshBrand();
   }
 
   Future<void> loadAddresses() async {
@@ -315,6 +317,9 @@ class _CustomerShellState extends State<CustomerShell> {
       BrandColors.setDynamicColors(result.primaryColor, result.secondaryColor);
       widget.onBrandColorChanged?.call();
       updateBrowserBranding(result.name, result.displayLogo);
+      if (!showBrandSelector && AppConfig.brandCode.isNotEmpty) {
+        updateBrowserUrl(AppConfig.brandCode);
+      }
       setState(() {
         brand = result;
         loading = false;
@@ -561,20 +566,30 @@ class _CustomerShellState extends State<CustomerShell> {
           setState(() {
             showBrandSelector = false;
             loading = true;
+            failed = false;
           });
-          final b = await BrandApi(client).loadForSlug(selected.code);
-          if (mounted) {
+          try {
+            final b = await BrandApi(client).loadForSlug(selected.code);
+            if (!mounted) return;
             updateBrowserBranding(b.name, b.displayLogo);
             BrandColors.setDynamicColors(b.primaryColor, b.secondaryColor);
             widget.onBrandColorChanged?.call();
             setState(() {
               brand = b;
               loading = false;
+              failed = false;
             });
             try {
               final result = await BrandApi(client).loadBanners();
               if (mounted) setState(() => banners = result);
             } catch (_) {}
+          } catch (_) {
+            if (mounted) {
+              setState(() {
+                failed = true;
+                loading = false;
+              });
+            }
           }
         },
       );
