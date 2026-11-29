@@ -341,10 +341,15 @@ class _CustomerShellState extends State<CustomerShell> {
   }
 
   void signIn() => setState(() => login = true);
-  void navigate(int index) => setState(() {
-    tab = index;
-    login = false;
-  });
+  void navigate(int index) {
+    setState(() {
+      tab = index;
+      login = false;
+    });
+    if (index == 0 && session != null) {
+      loadActiveOrders();
+    }
+  }
 
   bool get _basketHasItems => basket.values.any((count) => count > 0);
 
@@ -788,7 +793,7 @@ class _CustomerShellState extends State<CustomerShell> {
     child: ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
-        if (session != null && activeOrderCount > 0) activeOrdersBanner(),
+        currentOrdersCard(),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
           child: Column(
@@ -838,49 +843,61 @@ class _CustomerShellState extends State<CustomerShell> {
     ),
   );
 
-  Widget activeOrdersBanner() {
+  Widget currentOrdersCard() {
     final dark = widget.dark;
     final primary = Theme.of(context).colorScheme.primary;
+    final hasActive = activeOrderCount > 0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Container(
-        decoration: neuRaised(dark, radius: 24, depth: 6),
+        decoration: neuRaised(dark, radius: 22, depth: 5),
         child: Material(
           color: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(22),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: const Key('home-active-orders'),
             onTap: () => navigate(2),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
               child: Row(
                 children: [
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      IconChip(
-                        Icon(
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: primary.withValues(alpha: .12),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
                           Icons.local_laundry_service_rounded,
                           color: primary,
                           size: 22,
                         ),
-                        size: 46,
                       ),
                       Positioned(
                         top: -3,
                         right: -3,
                         child: Container(
-                          width: 20,
-                          height: 20,
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          height: 18,
+                          constraints: const BoxConstraints(minWidth: 18),
                           alignment: Alignment.center,
-                          decoration: brandRaised(shape: BoxShape.circle),
+                          decoration: BoxDecoration(
+                            color: hasActive
+                                ? primary
+                                : (dark ? Colors.white24 : Colors.black26),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
                           child: Text(
                             '$activeOrderCount',
                             style: const TextStyle(
-                              color: Bubbler.ink,
+                              color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                             ),
@@ -894,18 +911,57 @@ class _CustomerShellState extends State<CustomerShell> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          activeOrderCount == 1
-                              ? '1 Active Order'
-                              : '$activeOrderCount Active Orders',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'Your current orders',
+                                style: TextStyle(
+                                  fontFamily: Bubbler.display,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                  color:
+                                      Theme.of(context).colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: hasActive
+                                    ? primary.withValues(alpha: .12)
+                                    : (dark
+                                        ? Colors.white10
+                                        : Colors.black.withValues(alpha: .05)),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                hasActive
+                                    ? '$activeOrderCount active'
+                                    : '0 active',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color:
+                                      hasActive ? primary : mutedText(context),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 3),
                         Text(
-                          'Tap to track your orders',
+                          hasActive
+                              ? (activeOrderCount == 1
+                                  ? '1 active order in progress • Tap to track'
+                                  : '$activeOrderCount active orders in progress • Tap to track')
+                              : (session == null
+                                  ? 'Sign in to track your live orders'
+                                  : 'No active orders • Tap to view all orders'),
                           style: TextStyle(
                             fontSize: 12,
                             color: mutedText(context),
@@ -914,30 +970,18 @@ class _CustomerShellState extends State<CustomerShell> {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: primary.withValues(alpha: .1),
+                      shape: BoxShape.circle,
                     ),
-                    decoration: brandRaised(radius: 20),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'View',
-                          style: TextStyle(
-                            color: Bubbler.ink,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                        SizedBox(width: 4),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 16,
-                          color: Bubbler.ink,
-                        ),
-                      ],
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: primary,
                     ),
                   ),
                 ],

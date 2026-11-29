@@ -134,6 +134,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('price-search')), findsOneWidget);
     await navigate(tester, 0);
+    expect(find.byKey(const Key('home-active-orders')), findsOneWidget);
+    expect(find.text('Your current orders'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('home-active-orders')));
+    await tester.pumpAndSettle();
+    expect(find.text('Orders'), findsWidgets);
+    await navigate(tester, 0);
     await tester.tap(find.byTooltip('Toggle Dark/Light Mode'));
     await tester.pumpAndSettle();
     expect(
