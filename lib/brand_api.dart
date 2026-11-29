@@ -290,9 +290,11 @@ class BrandApi {
   Future<List<String>> loadBanners() async {
     final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
     final headers = <String, String>{
-      'X-Brand-Code': AppConfig.brandCode,
+      if (!kIsWeb) ...{
+        'X-Brand-Code': AppConfig.brandCode,
+        if (AppConfig.brandId.isNotEmpty) 'X-Brand-Id': AppConfig.brandId,
+      },
       'x-portal-slug': AppConfig.brandCode,
-      if (AppConfig.brandId.isNotEmpty) 'X-Brand-Id': AppConfig.brandId,
     };
     final response = await client
         .get(

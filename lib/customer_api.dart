@@ -29,10 +29,15 @@ class CustomerApi {
   }) async {
     final base = baseUrl.replaceFirst(RegExp(r'/+$'), '');
     final uri = Uri.parse('$base$path').replace(queryParameters: query);
+    final isMeOrOrders = path.startsWith('/me') || path.startsWith('/orders');
     final headers = <String, String>{
-      'X-Brand-Code': AppConfig.brandCode,
-      'x-portal-slug': AppConfig.brandCode,
-      if (AppConfig.brandId.isNotEmpty) 'X-Brand-Id': AppConfig.brandId,
+      if (!kIsWeb) ...{
+        'X-Brand-Code': AppConfig.brandCode,
+        if (AppConfig.brandId.isNotEmpty) 'X-Brand-Id': AppConfig.brandId,
+        'x-portal-slug': AppConfig.brandCode,
+      } else if (!isMeOrOrders && AppConfig.brandCode.isNotEmpty) ...{
+        'x-portal-slug': AppConfig.brandCode,
+      },
       if (token != null) 'Authorization': 'Bearer $token',
       if (body != null) 'Content-Type': 'application/json',
     };
