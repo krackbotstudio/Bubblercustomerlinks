@@ -741,13 +741,31 @@ class CatalogArt extends StatelessWidget {
         color: Theme.of(context).colorScheme.primary,
       ),
     );
+    final catalogAsset = item.localCatalogIconAsset;
     final local = garmentAssetFor(item.name, wear: wear);
-    final image = item.imageUri;
-    if (image == null && local != null) {
+    final localFallback = local == null
+        ? fallback
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
+            child: Image.asset(
+              local,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => fallback,
+            ),
+          );
+    if (catalogAsset != null) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
-        child: Image.asset(local, fit: BoxFit.contain),
+        child: Image.asset(
+          catalogAsset,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => localFallback,
+        ),
       );
+    }
+    final image = item.imageUri;
+    if (image == null && local != null) {
+      return localFallback;
     }
     return image == null
         ? fallback
@@ -755,9 +773,9 @@ class CatalogArt extends StatelessWidget {
             image.toString(),
             fit: BoxFit.cover,
             excludeFromSemantics: true,
-            errorBuilder: (_, _, _) => fallback,
+            errorBuilder: (_, _, _) => localFallback,
             loadingBuilder: (_, child, progress) =>
-                progress == null ? child : fallback,
+                progress == null ? child : localFallback,
           );
   }
 }

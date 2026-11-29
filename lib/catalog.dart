@@ -91,8 +91,20 @@ class CatalogItem {
     return terms.every(text.contains);
   }
 
+  String? get localCatalogIconAsset {
+    final raw = icon?.trim() ?? '';
+    if (raw.startsWith('/catalog-icons/')) {
+      return 'assets$raw';
+    }
+    if (raw.startsWith('catalog-icons/')) {
+      return 'assets/$raw';
+    }
+    return null;
+  }
+
   Uri? get imageUri {
     final raw = icon?.trim() ?? '';
+    if (localCatalogIconAsset != null) return null;
     if (!raw.startsWith('/') && !raw.startsWith('https://')) return null;
     final uri = Uri.tryParse(AppConfig.assetOrigin)?.resolve(raw);
     if (uri?.scheme != 'https' || uri!.host.isEmpty) return null;
