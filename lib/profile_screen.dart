@@ -161,6 +161,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  String _formatPhone(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '';
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.length == 10) return '+91 $digits';
+    if (digits.length == 12 && digits.startsWith('91')) {
+      return '+91 ${digits.substring(2)}';
+    }
+    if (raw.startsWith('+91')) {
+      final rem = raw.substring(3).trim();
+      return rem.startsWith('+91') ? rem : '+91 $rem';
+    }
+    return raw;
+  }
+
   Widget fieldIcon(IconData icon) =>
       IconChip(Icon(icon, size: 19, color: mutedText(context)));
 
@@ -218,7 +232,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Text(
                   signedIn
                       ? (customer?.phone != null && customer!.phone.isNotEmpty
-                            ? '+91 ${customer!.phone}'
+                            ? _formatPhone(customer!.phone)
                             : (customer?.email ?? ''))
                       : 'Sign in to manage your profile and addresses',
                   textAlign: TextAlign.center,

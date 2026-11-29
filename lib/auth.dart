@@ -48,22 +48,33 @@ abstract interface class CustomerAuth {
 
 class AuthApi implements CustomerAuth {
   final CustomerApi api;
+  String? lastChannel;
+
   AuthApi(this.api);
+
   @override
-  Future<String> requestOtp(String phone) async {
+  Future<String> requestOtp(String phone) => requestOtpWithChannel(phone);
+
+  Future<String> requestOtpWithChannel(String phone, {String? channel}) async {
     if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
       throw const ApiException('Enter a valid mobile number.');
     }
     final data = await api.request(
       '/auth/customer/otp/request',
-      body: {'phone': phone, 'brandCode': AppConfig.brandCode},
+      body: {
+        'phone': phone,
+        'brandCode': AppConfig.brandCode,
+        'brandId': AppConfig.brandId,
+        'channel': channel ?? 'whatsapp',
+      },
     );
-    // The legacy API uses the phone as requestId when it omits an explicit ID.
+    // The server determines WhatsApp via Brand Meta settings or SMS via Twilio.
     if (data is! Map) {
       throw const ApiException(
         'The sign-in response could not be read. Please try again.',
       );
     }
+    lastChannel = data['channel'] as String?;
     final id = data['requestId'];
     return id is String && id.isNotEmpty ? id : phone;
   }
@@ -84,6 +95,7 @@ class AuthApi implements CustomerAuth {
         'otp': code,
         'requestId': requestId,
         'brandCode': AppConfig.brandCode,
+        'brandId': AppConfig.brandId,
       },
     );
     if (data is! Map ||

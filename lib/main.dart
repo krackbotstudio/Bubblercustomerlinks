@@ -746,7 +746,7 @@ class _CustomerShellState extends State<CustomerShell> {
                             tab == item.$1 ? item.$2 : item.$3,
                             size: 22,
                             color: tab == item.$1
-                                ? Bubbler.ink
+                                ? BrandColors.primaryTextOnPrimary
                                 : fg.withValues(alpha: .5),
                           ),
                           if (tab == item.$1) ...[
@@ -757,8 +757,8 @@ class _CustomerShellState extends State<CustomerShell> {
                                 maxLines: 1,
                                 softWrap: false,
                                 overflow: TextOverflow.fade,
-                                style: const TextStyle(
-                                  color: Bubbler.ink,
+                                style: TextStyle(
+                                  color: BrandColors.primaryTextOnPrimary,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                 ),

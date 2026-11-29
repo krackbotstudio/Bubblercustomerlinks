@@ -42,7 +42,18 @@ class CustomerApi {
     };
     try {
       final verb = method ?? (body == null ? 'GET' : 'POST');
-      final encoded = body == null ? null : jsonEncode(body);
+      final outgoingBody = (body != null &&
+              uri.path.contains('/auth/customer/otp/'))
+          ? <String, dynamic>{
+              if (AppConfig.brandCode.isNotEmpty &&
+                  !body.containsKey('brandCode'))
+                'brandCode': AppConfig.brandCode,
+              if (AppConfig.brandId.isNotEmpty && !body.containsKey('brandId'))
+                'brandId': AppConfig.brandId,
+              ...body,
+            }
+          : body;
+      final encoded = outgoingBody == null ? null : jsonEncode(outgoingBody);
       final response = await (switch (verb) {
         'GET' => client.get(uri, headers: headers),
         'POST' => client.post(uri, headers: headers, body: encoded),
@@ -62,7 +73,7 @@ class CustomerApi {
             : response.statusCode >= 500
             ? 'The server is unavailable. Please try again shortly.'
             : 'The request could not be completed. Please try again.';
-        if (response.statusCode < 500 && data is Map) {
+        if (data is Map) {
           final nested = data['error'];
           final rawDetail = nested is Map ? nested['message'] : data['message'];
           final detail = rawDetail is List

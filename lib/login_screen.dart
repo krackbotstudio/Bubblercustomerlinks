@@ -48,6 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   int _greetingIndex = 0;
   Timer? _greetingTimer;
+  bool _manualGreeting = false;
 
   @override
   void didChangeDependencies() {
@@ -57,9 +58,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _startGreetingTimer() {
     _greetingTimer?.cancel();
+    if (_manualGreeting) return;
     if (MediaQuery.disableAnimationsOf(context)) return;
-    _greetingTimer = Timer.periodic(const Duration(milliseconds: 2400), (_) {
-      if (!mounted || requestId != null) return;
+    _greetingTimer = Timer.periodic(const Duration(milliseconds: 2800), (_) {
+      if (!mounted || requestId != null || _manualGreeting) return;
       setState(() {
         _greetingIndex = (_greetingIndex + 1) % _greetings.length;
       });
@@ -68,14 +70,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _selectGreeting(int index) {
     setState(() {
+      _manualGreeting = true;
       _greetingIndex = index;
     });
-    _startGreetingTimer();
+    _greetingTimer?.cancel();
   }
 
   final phone = TextEditingController(), code = TextEditingController();
   final form = GlobalKey<FormState>();
-  String? requestId, error;
+  String? requestId, error, _sentChannel;
   String requestedPhone = '';
   bool busy = false;
   DateTime? resendAt;
@@ -97,8 +100,8 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
-  Future<void> requestCode({bool resend = false}) async {
-    if (busy || remaining > 0) return;
+  Future<void> requestCode({bool resend = false, String? channel}) async {
+    if (busy || (resend && remaining > 0)) return;
     if (!resend && !form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     final number = resend ? requestedPhone : phone.text.trim();
@@ -107,10 +110,16 @@ class _LoginScreenState extends State<LoginScreen> {
       error = null;
     });
     try {
-      final result = await widget.auth.requestOtp(number);
+      final result = widget.auth is AuthApi
+          ? await (widget.auth as AuthApi)
+              .requestOtpWithChannel(number, channel: channel)
+          : await widget.auth.requestOtp(number);
       if (!mounted) return;
       setState(() {
         requestId = result;
+        _sentChannel = widget.auth is AuthApi
+            ? (widget.auth as AuthApi).lastChannel
+            : null;
         requestedPhone = number;
         code.clear();
         cooldown();
@@ -259,35 +268,45 @@ class _LoginScreenState extends State<LoginScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 16),
                           if (sending) ...[
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 350),
-                              transitionBuilder: (child, animation) =>
-                                  FadeTransition(
-                                opacity: animation,
-                                child: SlideTransition(
-                                  position: Tween<Offset>(
-                                    begin: const Offset(0, 0.12),
-                                    end: Offset.zero,
-                                  ).animate(animation),
-                                  child: child,
-                                ),
-                              ),
-                              child: Text(
-                                _greetings[_greetingIndex].text,
-                                key: ValueKey<int>(_greetingIndex),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: BrandColors.ink,
-                                    fontFamily: Bubbler.display,
-                                    fontSize: 34,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.8,
+                            SizedBox(
+                              height: 44,
+                              child: Center(
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 300),
+                                  layoutBuilder: (currentChild, previousChildren) =>
+                                      Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      ...previousChildren,
+                                      if (currentChild != null) currentChild,
+                                    ],
+                                  ),
+                                  transitionBuilder: (child, animation) =>
+                                      FadeTransition(
+                                    opacity: CurvedAnimation(
+                                      parent: animation,
+                                      curve: Curves.easeInOut,
+                                    ),
+                                    child: child,
+                                  ),
+                                  child: Text(
+                                    _greetings[_greetingIndex].text,
+                                    key: ValueKey<int>(_greetingIndex),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: BrandColors.ink,
+                                      fontFamily: Bubbler.display,
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.8,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 4),
                             const Text(
                               'Sign in or sign up with your mobile number',
                               textAlign: TextAlign.center,
@@ -297,7 +316,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 height: 1.4,
                               ),
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 10),
                             SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
                               child: Row(
@@ -316,20 +335,22 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                         decoration: BoxDecoration(
                                           color: _greetingIndex == i
-                                              ? Bubbler.yellow
+                                              ? BrandColors.purple
                                               : Colors.white,
                                           borderRadius:
                                               BorderRadius.circular(20),
                                           border: Border.all(
                                             color: _greetingIndex == i
-                                                ? Bubbler.yellow
+                                                ? BrandColors.purple
                                                 : Bubbler.line,
                                           ),
                                         ),
                                         child: Text(
                                           _greetings[i].lang,
                                           style: TextStyle(
-                                            color: Bubbler.ink,
+                                            color: _greetingIndex == i
+                                                ? BrandColors.primaryTextOnPrimary
+                                                : Bubbler.ink,
                                             fontSize: 12,
                                             fontWeight: _greetingIndex == i
                                                 ? FontWeight.w700
@@ -356,17 +377,66 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                             const SizedBox(height: 6),
-                            Text(
-                              'Enter the 6-digit code sent to +91 $requestedPhone',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: _muted,
-                                fontSize: 14,
-                                height: 1.4,
+                            if (_sentChannel == 'whatsapp')
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const FaIcon(
+                                    FontAwesomeIcons.whatsapp,
+                                    color: Color(0xFF25D366),
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'Enter the 6-digit code sent via WhatsApp to +91 $requestedPhone',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: _muted,
+                                        fontSize: 14,
+                                        height: 1.4,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else if (_sentChannel == 'sms')
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.sms_outlined,
+                                    color: BrandColors.purple,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'Enter the 6-digit code sent via SMS to +91 $requestedPhone',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: _muted,
+                                        fontSize: 14,
+                                        height: 1.4,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              Text(
+                                'Enter the 6-digit code sent to +91 $requestedPhone',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: _muted,
+                                  fontSize: 14,
+                                  height: 1.4,
+                                ),
                               ),
-                            ),
                           ],
-                          const SizedBox(height: 22),
+                          const SizedBox(height: 14),
                           Container(
                             padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
                             decoration: neuRaised(false, radius: 30, depth: 10),
@@ -553,10 +623,24 @@ class _LoginScreenState extends State<LoginScreen> {
                                         : () => requestCode(resend: true),
                                     child: Text(
                                       remaining > 0
-                                          ? 'Resend code in ${remaining}s'
-                                          : 'Resend code',
+                                          ? 'Resend in ${remaining}s'
+                                          : (_sentChannel == 'whatsapp'
+                                              ? 'Resend via WhatsApp'
+                                              : 'Resend code'),
                                     ),
                                   ),
+                                  if (_sentChannel == 'whatsapp') ...[
+                                    const SizedBox(height: 8),
+                                    TextButton.icon(
+                                      key: const Key('resend-sms-otp'),
+                                      onPressed: busy || remaining > 0
+                                          ? null
+                                          : () => requestCode(
+                                              resend: true, channel: 'sms'),
+                                      icon: const Icon(Icons.sms_outlined, size: 16),
+                                      label: const Text('Send via SMS instead (Twilio)'),
+                                    ),
+                                  ],
                                   const SizedBox(height: 6),
                                   TextButton(
                                     key: const Key('change-phone'),

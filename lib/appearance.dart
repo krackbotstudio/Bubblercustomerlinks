@@ -29,6 +29,9 @@ abstract class BrandColors {
   static const logo = 'assets/vclean-logo.png';
   static const logoOnPurple = 'assets/vclean-badge-purple.png';
 
+  static Color get primaryTextOnPrimary =>
+      purple.computeLuminance() < 0.5 ? Colors.white : ink;
+
   static void setDynamicColors(String? primaryHex, String? secondaryHex) {
     final prim = parseHexColor(primaryHex);
     final sec = parseHexColor(secondaryHex);
@@ -39,7 +42,7 @@ abstract class BrandColors {
           .withLightness((hsl.lightness * 0.65).clamp(0.0, 1.0))
           .toColor();
       purpleBright = hsl
-          .withLightness((hsl.lightness * 1.3).clamp(0.0, 1.0))
+          .withLightness((hsl.lightness * 1.25).clamp(0.0, 1.0))
           .toColor();
     }
     if (sec != null) {
@@ -51,7 +54,7 @@ abstract class BrandColors {
   }
 }
 
-/// Palette sampled from bubbler.tectangle.com: cream page, navy ink, yellow
+/// Palette sampled from bubbler.tectangle.com: cream page, navy ink, brand primary
 /// pills, and white cards with a warm hairline.
 abstract final class Bubbler {
   static const cream = Color(0xFFFDF6F0);
@@ -114,13 +117,13 @@ BoxDecoration pageBackdrop(bool dark) => BoxDecoration(
   color: dark ? Bubbler.ink : Bubbler.cream,
 );
 
-LinearGradient get brandGradient => const LinearGradient(
+LinearGradient get brandGradient => LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
-  colors: [Bubbler.yellow, Color(0xFFFFD24A)],
+  colors: [BrandColors.purple, BrandColors.purpleBright],
 );
 
-/// Yellow pill used by the sign-in CTA and selected chips.
+/// Primary color pill used by the sign-in CTA and selected chips.
 BoxDecoration brandRaised({
   double radius = 18,
   BoxShape shape = BoxShape.rectangle,
@@ -128,11 +131,11 @@ BoxDecoration brandRaised({
   gradient: brandGradient,
   shape: shape,
   borderRadius: shape == BoxShape.circle ? null : BorderRadius.circular(radius),
-  boxShadow: const [
+  boxShadow: [
     BoxShadow(
-      color: Color(0x52F2AE00),
+      color: BrandColors.purple.withValues(alpha: 0.35),
       blurRadius: 18,
-      offset: Offset(0, 8),
+      offset: const Offset(0, 8),
     ),
   ],
 );
@@ -171,7 +174,7 @@ Widget _gradientButtonLayer(
         gradient: brandGradient,
         shadows: [
           BoxShadow(
-            color: const Color(0x52F2AE00).withValues(alpha: pressed ? .7 : 1),
+            color: BrandColors.purple.withValues(alpha: pressed ? .25 : .4),
             blurRadius: pressed ? 10 : 22,
             offset: Offset(0, pressed ? 4 : 10),
           ),
@@ -208,13 +211,13 @@ ThemeData customerTheme(bool dark) {
   final muted = dark ? BrandColors.mutedDark : BrandColors.muted;
   final canvas = Neu.base(dark);
   final surface = Neu.card(dark);
-  final primary = Bubbler.ink;
-  final onPrimary = Bubbler.cream;
+  final primary = BrandColors.purple;
+  final onPrimary = BrandColors.primaryTextOnPrimary;
   final border = dark ? const Color(0x14FFFFFF) : Bubbler.line;
   final field = dark ? const Color(0xFF241F36) : Colors.white;
   final scheme =
       ColorScheme.fromSeed(
-        seedColor: Bubbler.yellow,
+        seedColor: BrandColors.purple,
         brightness: dark ? Brightness.dark : Brightness.light,
       ).copyWith(
         primary: primary,
@@ -330,8 +333,9 @@ ThemeData customerTheme(bool dark) {
         minimumSize: const Size(double.infinity, 56),
         backgroundColor: Colors.transparent,
         disabledBackgroundColor: Colors.transparent,
-        foregroundColor: Bubbler.ink,
-        disabledForegroundColor: Bubbler.ink,
+        foregroundColor: BrandColors.primaryTextOnPrimary,
+        disabledForegroundColor:
+            BrandColors.primaryTextOnPrimary.withValues(alpha: 0.6),
         shadowColor: Colors.transparent,
         elevation: 0,
         shape: const StadiumBorder(),

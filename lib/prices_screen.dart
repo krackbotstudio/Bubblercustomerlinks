@@ -144,6 +144,15 @@ class _PricesScreenState extends State<PricesScreen>
                         if (id == branchId) return;
                         search.clear();
                         if (scroll.hasClients) scroll.jumpTo(0);
+                        for (final b in widget.branches) {
+                          if (b.id == id && b.primaryColor != null) {
+                            BrandColors.setDynamicColors(
+                              b.primaryColor,
+                              b.secondaryColor,
+                            );
+                            break;
+                          }
+                        }
                         load(id);
                       },
                     ),
@@ -309,14 +318,14 @@ class _BranchPicker extends StatelessWidget {
           Container(
             width: 36,
             height: 36,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: Bubbler.yellow,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.storefront_rounded,
               size: 18,
-              color: Bubbler.ink,
+              color: BrandColors.primaryTextOnPrimary,
             ),
           ),
           const SizedBox(width: 10),

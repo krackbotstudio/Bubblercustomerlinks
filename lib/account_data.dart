@@ -7,7 +7,7 @@ Map<String, dynamic> record(dynamic value) {
     throw const FormatException('Invalid record');
   }
   if (value['brandId'] != null && value['brandId'] != AppConfig.brandId) {
-    throw const ApiException('This record does not belong to Vclean.');
+    throw ApiException('This record does not belong to ${AppConfig.brandName}.');
   }
   return value;
 }

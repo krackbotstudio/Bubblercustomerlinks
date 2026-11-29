@@ -179,7 +179,15 @@ class PublicBrandSummary {
 class Branch {
   final String id, name;
   final String? logoUrl;
-  const Branch(this.id, this.name, {this.logoUrl});
+  final String? primaryColor;
+  final String? secondaryColor;
+  const Branch(
+    this.id,
+    this.name, {
+    this.logoUrl,
+    this.primaryColor,
+    this.secondaryColor,
+  });
 }
 
 /// Turn an admin media path into an absolute https URL.
@@ -228,7 +236,11 @@ class BrandInfo {
   }
 
   factory BrandInfo.parse(Map<String, dynamic> json) {
-    final targetBrandId = (json['brandId'] ?? json['id'] ?? AppConfig.brandId) as String;
+    final rawBrandId = json['brandId'] ?? json['id'];
+    if (rawBrandId != null && rawBrandId != AppConfig.brandId) {
+      throw const FormatException('Brand mismatch');
+    }
+    final targetBrandId = (rawBrandId ?? AppConfig.brandId) as String;
     final branches = <Branch>[];
     for (final item in (json['branches'] as List? ?? [])) {
       if (item is Map &&
@@ -240,10 +252,16 @@ class BrandInfo {
             item['id'] as String,
             item['name'] as String,
             logoUrl: resolveMediaUrl(item['logoUrl'] as String?),
+            primaryColor: item['primaryColor'] as String?,
+            secondaryColor: item['secondaryColor'] as String?,
           ),
         );
       }
     }
+    final primaryColor = json['primaryColor'] as String? ??
+        json['defaultBranchPrimaryColor'] as String?;
+    final secondaryColor = json['secondaryColor'] as String? ??
+        json['defaultBranchSecondaryColor'] as String?;
     return BrandInfo(
       name: json['businessName'] as String? ?? json['name'] as String? ?? 'Vclean laundry',
       privacy: json['privacyPolicy'] as String? ?? '',
@@ -251,8 +269,8 @@ class BrandInfo {
       branches: branches,
       logoUrl: json['logoUrl'] as String?,
       appIconUrl: json['appIconUrl'] as String?,
-      primaryColor: json['primaryColor'] as String?,
-      secondaryColor: json['secondaryColor'] as String?,
+      primaryColor: primaryColor,
+      secondaryColor: secondaryColor,
     );
   }
 }
@@ -308,8 +326,10 @@ class BrandApi {
     final brandId = (json['brandId'] ?? json['id'] ?? AppConfig.brandId) as String;
     final brandCode = (json['code'] ?? slug) as String;
     final businessName = (json['businessName'] ?? json['name'] ?? slug) as String;
-    final primaryColor = json['primaryColor'] as String?;
-    final secondaryColor = json['secondaryColor'] as String?;
+    final primaryColor = json['primaryColor'] as String? ??
+        json['defaultBranchPrimaryColor'] as String?;
+    final secondaryColor = json['secondaryColor'] as String? ??
+        json['defaultBranchSecondaryColor'] as String?;
     final info = BrandInfo.parse(json);
 
     AppConfig.setBrand(
@@ -361,8 +381,10 @@ class BrandApi {
     final brandId = (json['brandId'] ?? json['id'] ?? AppConfig.brandId) as String;
     final brandCode = (json['code'] ?? customSlug) as String;
     final businessName = (json['businessName'] ?? json['name'] ?? customSlug) as String;
-    final primaryColor = json['primaryColor'] as String?;
-    final secondaryColor = json['secondaryColor'] as String?;
+    final primaryColor = json['primaryColor'] as String? ??
+        json['defaultBranchPrimaryColor'] as String?;
+    final secondaryColor = json['secondaryColor'] as String? ??
+        json['defaultBranchSecondaryColor'] as String?;
     final info = BrandInfo.parse(json);
 
     AppConfig.setBrand(
