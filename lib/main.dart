@@ -75,7 +75,7 @@ class _VcleanAppState extends State<VcleanApp> {
     ],
     onGenerateRoute: (_) => MaterialPageRoute<void>(
       builder: (_) => CustomerShell(
-        startAtLogin: true,
+        startAtLogin: false,
         onBrandColorChanged: _onBrandColorChanged,
         loadBrand: widget.loadBrand,
         loadBanners: widget.loadBanners,
@@ -103,7 +103,7 @@ class CustomerShell extends StatefulWidget {
   final AccountApi? accountApi;
   const CustomerShell({
     super.key,
-    this.startAtLogin = true,
+    this.startAtLogin = false,
     this.onBrandColorChanged,
     this.loadBrand,
     this.loadBanners,
@@ -140,10 +140,19 @@ class _CustomerShellState extends State<CustomerShell> {
   bool loadingOrders = false;
   late bool showBrandSelector;
 
+  static const _tabSlugs = ['home', 'prices', 'orders', 'profile'];
+
+  void _syncBrowserUrl() {
+    if (showBrandSelector || AppConfig.brandCode.isEmpty) return;
+    final slug = _tabSlugs[tab.clamp(0, 3)];
+    updateBrowserUrl('/${AppConfig.brandCode}/$slug');
+  }
+
   @override
   void initState() {
     super.initState();
     showBrandSelector = !hasExplicitBrandInUrl();
+    tab = resolveInitialTabFromUrl();
     login = widget.startAtLogin;
     final now = DateTime.now();
     pickupDate = DateTime(now.year, now.month, now.day);
@@ -318,7 +327,7 @@ class _CustomerShellState extends State<CustomerShell> {
       widget.onBrandColorChanged?.call();
       updateBrowserBranding(result.name, result.displayLogo);
       if (!showBrandSelector && AppConfig.brandCode.isNotEmpty) {
-        updateBrowserUrl(AppConfig.brandCode);
+        _syncBrowserUrl();
       }
       setState(() {
         brand = result;
@@ -355,6 +364,7 @@ class _CustomerShellState extends State<CustomerShell> {
       tab = index;
       login = false;
     });
+    _syncBrowserUrl();
     if (index == 0 && session != null) {
       loadActiveOrders();
     }
@@ -562,12 +572,12 @@ class _CustomerShellState extends State<CustomerShell> {
       return BrandSelectorScreen(
         loadBrands: () => BrandApi(client).loadAllBrands(),
         onSelectBrand: (selected) async {
-          updateBrowserUrl(selected.code);
           setState(() {
             showBrandSelector = false;
             loading = true;
             failed = false;
           });
+          updateBrowserUrl('/${selected.code}/${_tabSlugs[tab.clamp(0, 3)]}');
           try {
             final b = await BrandApi(client).loadForSlug(selected.code);
             if (!mounted) return;

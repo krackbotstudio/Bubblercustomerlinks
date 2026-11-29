@@ -21,9 +21,19 @@ void updateBrowserBranding(String title, [String? faviconUrl]) {
       html.document.title = title;
     }
     if (faviconUrl != null && faviconUrl.isNotEmpty) {
-      final link =
-          html.document.querySelector("link[rel*='icon']") as html.LinkElement?;
-      if (link != null) link.href = faviconUrl;
+      final links = html.document.querySelectorAll("link[rel*='icon']");
+      if (links.isEmpty) {
+        final created = html.LinkElement()
+          ..rel = 'icon'
+          ..href = faviconUrl;
+        html.document.head?.append(created);
+      } else {
+        for (final node in links) {
+          if (node is html.LinkElement) {
+            node.href = faviconUrl;
+          }
+        }
+      }
     }
   } catch (_) {}
 }

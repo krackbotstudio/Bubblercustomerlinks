@@ -112,9 +112,7 @@ void main() {
     tester,
   ) async {
     await start(tester);
-    expect(find.text('Accept & Send OTP'), findsOneWidget);
-    expect(find.text('Book Now'), findsNothing);
-    expect(find.byKey(const Key('nav-0')), findsNothing);
+    expect(find.byKey(const Key('nav-0')), findsOneWidget);
     await navigate(tester, 0);
     for (var index = 0; index < 4; index++) {
       expect(find.byKey(Key('nav-$index')), findsOneWidget);
@@ -154,6 +152,10 @@ void main() {
   ) async {
     final auth = FakeAuth();
     await start(tester, auth: auth);
+    await navigate(tester, 3);
+    await reveal(tester, find.text('Log in / Sign up'));
+    await tester.tap(find.text('Log in / Sign up'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('send-otp')));
     await tester.pumpAndSettle();
     expect(find.text('Enter a valid mobile number.'), findsOneWidget);
@@ -182,6 +184,10 @@ void main() {
     (tester) async {
       await start(tester, width: 320);
       // Sign in first — booking now requires authentication
+      await navigate(tester, 3);
+      await reveal(tester, find.text('Log in / Sign up'));
+      await tester.tap(find.text('Log in / Sign up'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('phone')), '9876543210');
       await reveal(tester, find.byKey(const Key('send-otp')));
       await tester.tap(find.byKey(const Key('send-otp')));

@@ -53,6 +53,27 @@ abstract class AppConfig {
   }
 }
 
+int resolveInitialTabFromUrl() {
+  if (!kIsWeb) return 0;
+  try {
+    final segments = Uri.base.pathSegments
+        .map((s) => s.trim().toLowerCase())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (segments.length >= 2) {
+      switch (segments[1]) {
+        case 'prices':
+          return 1;
+        case 'orders':
+          return 2;
+        case 'profile':
+          return 3;
+      }
+    }
+  } catch (_) {}
+  return 0;
+}
+
 bool hasExplicitBrandInUrl() {
   if (!kIsWeb) return true;
   try {
