@@ -140,93 +140,67 @@ class _LoginScreenState extends State<LoginScreen> {
       data: customerTheme(false),
       child: DecoratedBox(
         decoration: pageBackdrop(false),
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: (constraints.maxHeight - 60).clamp(
-                  0,
-                  double.infinity,
-                ),
-              ),
-              child: Center(
+        child: Stack(
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: AutofillGroup(
-                    child: Form(
-                      key: form,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  padding: EdgeInsets.all(sending ? 18 : 14),
-                                  decoration: neuRaised(
-                                    false,
-                                    radius: 36,
-                                    depth: 9,
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(20),
-                                    child: BrandMark(
-                                      url:
-                                          widget.brand?.displayLogo ??
-                                          AppConfig.brandLogoUrl,
-                                      name:
-                                          widget.brand?.name ??
-                                          AppConfig.brandName,
-                                      size: sending ? 112 : 84,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-                                Text(
-                                  widget.brand?.name ?? AppConfig.brandName,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontFamily: Bubbler.display,
-                                    color: BrandColors.ink,
-                                    fontSize: 26,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.6,
-                                  ),
-                                ),
-                                if (widget.onChangeBrand != null) ...[
-                                  const SizedBox(height: 6),
-                                  InkWell(
-                                    onTap: widget.onChangeBrand,
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 4),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: const [
-                                          Icon(Icons.swap_horiz_rounded,
-                                              size: 16,
-                                              color: Bubbler.ink),
-                                          SizedBox(width: 4),
-                                          Text(
-                                            'Change laundry',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700,
-                                              color: Bubbler.ink,
-                                            ),
-                                          ),
-                                        ],
+                  constraints: BoxConstraints(
+                    minHeight: (constraints.maxHeight - 60).clamp(
+                      0,
+                      double.infinity,
+                    ),
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 400),
+                      child: AutofillGroup(
+                        child: Form(
+                          key: form,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      padding: EdgeInsets.all(sending ? 18 : 14),
+                                      decoration: neuRaised(
+                                        false,
+                                        radius: 36,
+                                        depth: 9,
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(20),
+                                        child: BrandMark(
+                                          url:
+                                              widget.brand?.displayLogo ??
+                                              AppConfig.brandLogoUrl,
+                                          name:
+                                              widget.brand?.name ??
+                                              AppConfig.brandName,
+                                          size: sending ? 112 : 84,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
+                                    const SizedBox(height: 14),
+                                    Text(
+                                      widget.brand?.name ?? AppConfig.brandName,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontFamily: Bubbler.display,
+                                        color: BrandColors.ink,
+                                        fontSize: 26,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.6,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                           const SizedBox(height: 16),
                           if (sending) ...[
                             const Text(
@@ -638,6 +612,56 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
+        ),
+        if (widget.onChangeBrand != null || !sending)
+          Positioned(
+                top: 14,
+                left: 16,
+                child: SafeArea(
+                  child: Tooltip(
+                    message: !sending
+                        ? 'Back to phone number'
+                        : 'Back to laundry selection',
+                    child: InkWell(
+                      key: const Key('login-back-button'),
+                      onTap: () {
+                        if (!sending) {
+                          setState(() {
+                            requestId = null;
+                            code.clear();
+                            error = null;
+                          });
+                        } else if (widget.onChangeBrand != null) {
+                          widget.onChangeBrand!();
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Bubbler.line),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x12242132),
+                              blurRadius: 6,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.arrow_back_rounded,
+                          size: 16,
+                          color: Bubbler.ink,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
