@@ -595,71 +595,75 @@ class _RateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Starting price for one piece',
-          style: TextStyle(fontSize: 12, color: mutedText(context)),
-        ),
-        const SizedBox(height: 10),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = (constraints.maxWidth - 10) / 2;
-            final dark = Theme.of(context).brightness == Brightness.dark;
-            return Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                for (final piece in laundryPieces.take(4))
-                  SizedBox(
-                    width: width,
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
-                      decoration: neuRaised(dark, radius: 18, depth: 3),
-                      child: Column(
-                        children: [
-                          Image.asset(
-                            piece.wrinkled,
-                            width: 42,
-                            height: 42,
-                            fit: BoxFit.contain,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            piece.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            rupees(piece.paise),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: mutedText(context),
-                            ),
-                          ),
-                        ],
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const Key('see-full-rate-card'),
+        onTap: onOpenRates,
+        borderRadius: BorderRadius.circular(20),
+        child: Ink(
+          decoration: neuRaised(dark, radius: 20, depth: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  Icons.receipt_long_rounded,
+                  color: primary,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'See full rate card',
+                      style: TextStyle(
+                        fontFamily: Bubbler.display,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
-                  ),
-              ],
-            );
-          },
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: onOpenRates,
-            child: const Text('See full rate card'),
+                    const SizedBox(height: 2),
+                    Text(
+                      'View all laundry, dry cleaning & ironing prices',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: mutedText(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: .08),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 18,
+                  color: primary,
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

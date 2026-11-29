@@ -129,6 +129,11 @@ void main() {
     );
     expect(find.byKey(const Key('service-daily')), findsNothing);
     expect(find.text('Check our rate card'), findsOneWidget);
+    expect(find.text('See full rate card'), findsOneWidget);
+    await tester.tap(find.text('See full rate card'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('price-search')), findsOneWidget);
+    await navigate(tester, 0);
     await tester.tap(find.byTooltip('Toggle Dark/Light Mode'));
     await tester.pumpAndSettle();
     expect(
