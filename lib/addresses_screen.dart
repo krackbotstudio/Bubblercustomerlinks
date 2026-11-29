@@ -643,18 +643,53 @@ class _AddressEditorState extends State<AddressEditor> {
             else if (checked)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text(
-                  branches.isEmpty
-                      ? 'This area is not currently served.'
-                      : 'Served by ${branches.map((b) => b.name).join(', ')}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: branches.isEmpty
-                        ? const Color(0xFFD97706)
-                        : const Color(0xFF059669),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                child: branches.isEmpty
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'This area is not currently served.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFFD97706),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (requested)
+                            const Text(
+                              'Your request has been sent.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF059669),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            )
+                          else
+                            OutlinedButton(
+                              key: const Key('request-area'),
+                              onPressed: busy ? null : requestArea,
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              child: const Text('Request to serve my area'),
+                            ),
+                        ],
+                      )
+                    : Text(
+                        'Served by ${branches.map((b) => b.name).join(', ')}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF059669),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
               ),
             const SizedBox(height: 12),
             NeuField(
@@ -720,16 +755,6 @@ class _AddressEditorState extends State<AddressEditor> {
               ),
               child: const Text('Cancel'),
             ),
-            if (checked && branches.isEmpty) ...[
-              const SizedBox(height: 14),
-              if (requested)
-                const Text('Your request has been sent to Vclean.')
-              else
-                OutlinedButton(
-                  onPressed: busy ? null : requestArea,
-                  child: const Text('Request to serve my area'),
-                ),
-            ],
           ],
         ),
       ),
