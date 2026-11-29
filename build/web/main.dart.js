@@ -104200,7 +104200,7 @@ if(q.e.m(0,p))m.push(B.a6T)
 else{l=t.O
 r=q.r
 o=r?n:new A.ax9(q,a)
-o=A.Ge(B.Sp,new A.b9("edit-address-"+p,l),B.agW,o,n)
+o=A.Ge(B.Sp,new A.b9("edit-address-"+p,l),B.agX,o,n)
 r=r?n:new A.axa(q,a)
 m.push(new A.as(B.Q6,A.tV(B.pG,A.b([o,A.Ge(B.SC,new A.b9("delete-address-"+p,l),B.JZ,r,A.tB(n,n,n,n,n,n,n,n,n,A.p(k).ax.fy,n,n,n,n,n,n,n,n,n,n))],s),B.eE,0,4),n))}return new A.ea(A.bd(m,B.a7,B.k,B.n),B.cw,n)},
 $S:627}
@@ -104417,8 +104417,8 @@ k.push(B.cG)
 o=s.as?r:new A.awO(a)
 k.push(A.UN(B.pp,B.aj7,o,A.aom(r,r,r,r,r,r,r,r,r,r,r,r,B.p6,r,r,r,r,r,r,r,r)))
 if(s.ax&&J.f_(s.z)){o=A.b([B.cG],h)
-if(s.ay)o.push(B.agZ)
-else o.push(A.UN(B.ah1,r,s.as?r:s.gaBv(),r))
+if(s.ay)o.push(B.ah_)
+else o.push(A.UN(B.ah2,r,s.as?r:s.gaBv(),r))
 B.b.P(k,o)}return A.aQn(!q,new A.wq(p,B.nR,A.ahF(A.w8(k,r,B.rM,r),s.d),r),r,t.z)}}
 A.ax5.prototype={
 $0(){var s=this.a
@@ -104859,7 +104859,7 @@ r=t.p
 return new A.as(new A.Z(0,0,0,o),A.bd(A.b([A.bZ(A.b([s,B.i5,A.cM(A.aa(q.f,p,p,p,p,A.bG(p,p,n,p,p,p,p,p,"Outfit",p,p,18,p,p,B.aG,p,p,!0,p,-0.4,p,p,p,p,p,p),p,p),1)],r),B.u,B.k,B.n,0),B.dG,q.r],r),B.ae,B.k,B.n),p)}}
 A.a4Z.prototype={
 K(a){var s=null
-return A.bd(A.b([A.aa("Starting price for one piece",s,s,s,s,A.bG(s,s,A.p(a).ax.a===B.t?B.ad:B.a4,s,s,s,s,s,s,s,s,12,s,s,s,s,s,!0,s,s,s,s,s,s,s,s),s,s),B.dG,A.aVB(new A.aIc()),new A.ff(B.lJ,s,s,A.kx(B.agX,s,this.c,s),s)],t.p),B.ae,B.k,B.n)}}
+return A.bd(A.b([A.aa("Starting price for one piece",s,s,s,s,A.bG(s,s,A.p(a).ax.a===B.t?B.ad:B.a4,s,s,s,s,s,s,s,s,12,s,s,s,s,s,!0,s,s,s,s,s,s,s,s),s,s),B.dG,A.aVB(new A.aIc()),new A.ff(B.lJ,s,s,A.kx(B.agY,s,this.c,s),s)],t.p),B.ae,B.k,B.n)}}
 A.aIc.prototype={
 $2(a,b){var s,r,q,p,o,n,m,l,k,j,i,h=null,g=(b.b-10)/2,f=A.p(a).ax.a===B.t,e=t.p,d=A.b([],e)
 for(s=A.iU(B.jw,0,A.nX(4,"count",t.S),t._p),r=s.$ti,s=new A.by(s,s.gD(0),r.i("by<aA.E>")),q=t.F,r=r.i("aA.E");s.v();){p=s.d
@@ -105073,7 +105073,7 @@ r.push(A.hk(B.po,o,new A.ayG(p),o))
 return A.bd(r,B.ae,B.k,B.n)}s=t.p
 r=A.b([B.a71],s)
 q=p.a.y
-if(q!=null)B.b.P(r,A.b([A.wu(B.SB,B.aje,B.agY,new A.ayH(p),o),B.b_],s))
+if(q!=null)B.b.P(r,A.b([A.wu(B.SB,B.aje,B.agZ,new A.ayH(p),o),B.b_],s))
 r.push(new A.hY(A.pC(o,p.e,B.cg.atp("Flat, building, street and area","Address"),o,o,B.aj4,o,o,3,2,o,o,o,B.ao,B.cn,new A.ayI()),o,B.a_,o))
 r.push(B.b_)
 s=A.b([$.aat(),new A.oO(6,o)],t.VS)
@@ -105119,7 +105119,7 @@ if(n)p.a.toString
 if(n){r=p.c
 r.toString
 r=A.em(A.p(r).ax.a===B.t,5,22,B.J)
-m.push(new A.as(B.eT,A.c6(o,A.bd(A.b([B.agU,B.c8,B.ew,A.UN(B.agV,o,p.a.Q,o)],s),B.ae,B.k,B.n),B.o,o,o,r,o,o,o,B.Qo,o,o,o),o))}s=p.Q
+m.push(new A.as(B.eT,A.c6(o,A.bd(A.b([B.agV,B.c8,B.ew,A.UN(B.agW,o,p.a.Q,o)],s),B.ae,B.k,B.n),B.o,o,o,r,o,o,o,B.Qo,o,o,o),o))}s=p.Q
 r=s?o:new A.az8(p)
 if(s)n="Scheduling\u2026"
 else n=!n?"Schedule pickup":"Save preview booking"
@@ -106025,9 +106025,9 @@ if(!m){s=n.z||n.gmZ()>0?p:new A.aFc(n)
 if(n.gmZ()>0)r="Resend in "+n.gmZ()+"s"
 else r=n.x==="whatsapp"?"Resend via WhatsApp":"Resend code"
 s=A.b([B.b_,A.UN(A.aa(r,p,p,p,p,p,p,p),B.aiX,s,p)],j)
-if(n.x==="whatsapp")B.b.P(s,A.b([B.c8,A.Ge(B.SF,B.aj0,B.ah8,n.z||n.gmZ()>0?p:new A.aFd(n),p)],j))
+if(n.x==="whatsapp")B.b.P(s,A.b([B.c8,A.Ge(B.SF,B.aj0,B.agT,n.z||n.gmZ()>0?p:new A.aFd(n),p)],j))
 s.push(B.bY)
-s.push(A.kx(B.ah3,B.aj3,n.z?p:new A.aFe(n),p))
+s.push(A.kx(B.ah4,B.aj3,n.z?p:new A.aFe(n),p))
 B.b.P(i,s)}if(m)n.a.toString
 if(m){s=A.em(!1,5,26,B.J)
 r=A.tB(p,p,p,p,p,p,p,p,p,B.X,p,p,B.QE,p,B.dI,p,p,p,B.pl,p)
@@ -107321,11 +107321,11 @@ r=A.b([j,B.ev,new A.hY(A.auV(m,B.cV,!1,m,!0,B.S,m,A.aSk(),n.r,m,m,m,m,m,2,B.cg.a
 j=n.f
 if(j!=null)r.push(A.aa(j,m,m,m,m,A.bG(m,m,A.p(a).ax.fy,m,m,m,m,m,m,m,m,m,m,m,m,m,m,!0,m,m,m,m,m,m,m,m),m,m))
 j=A.WT(A.bd(r,B.u,B.k,B.be),m,B.ay)
-r=A.kx(B.ah4,m,n.e?m:new A.aCT(a),m)
+r=A.kx(B.ah5,m,n.e?m:new A.aCT(a),m)
 q=A.ah3(m,m,m,m,m,m,B.aaw,B.QG,m,m,m,m)
 p=n.e
 o=p?m:n.ga5G(n)
-return A.aQn(!l,A.abl(A.b([r,A.hk(A.aa(p?"Submitting\u2026":"Submit",m,m,m,m,m,m,m),m,o,q)],k),j,B.ah_),m,t.z)}}
+return A.aQn(!l,A.abl(A.b([r,A.hk(A.aa(p?"Submitting\u2026":"Submit",m,m,m,m,m,m,m),m,o,q)],k),j,B.ah0),m,t.z)}}
 A.aCU.prototype={
 $0(){return this.a.f="Please select a star rating."},
 $S:0}
@@ -107889,7 +107889,7 @@ A.aHY.prototype={
 $0(){return A.aOc(!0,new A.aHR(),this.a,t.H)},
 $S:0}
 A.aHR.prototype={
-$1(a){return A.abl(A.b([A.kx(B.agT,null,new A.aHQ(a),null)],t.p),B.agR,B.ahc)},
+$1(a){return A.abl(A.b([A.kx(B.agU,null,new A.aHQ(a),null)],t.p),B.agR,B.ahc)},
 $S:131}
 A.aHQ.prototype={
 $0(){A.cI(this.a,!1).fm(null)
@@ -112195,8 +112195,8 @@ B.nt=new A.qU(!1,!1,!1,!0)
 B.rV=new A.qV(!1,!1,!1,!1)
 B.rW=new A.qV(!1,!1,!1,!0)
 B.bO=new A.R0(0,"tight")
-B.ah6=new A.bv("No orders yet.",null,null,null,null,null,null,null,null,null)
-B.R_=new A.hi(1,B.bO,B.ah6,null)
+B.ah7=new A.bv("No orders yet.",null,null,null,null,null,null,null,null,null)
+B.R_=new A.hi(1,B.bO,B.ah7,null)
 B.agS=new A.bv("No addresses yet. Add one below.",null,null,null,null,null,null,null,null,null)
 B.R0=new A.hi(1,B.bO,B.agS,null)
 B.R1=new A.BW(null,null,null,null,null,null,null,null,null,null,null,null,null)
@@ -113418,10 +113418,10 @@ B.a0D=s(["y, MMMM d, EEEE","y, MMMM d","y, MMM d","d/M/yy"],t.s)
 B.a0E=s(["1 \u0dc0\u0db1 \u0d9a\u0dcf\u0dbb\u0dca\u0dad\u0dd4\u0dc0","2 \u0dc0\u0db1 \u0d9a\u0dcf\u0dbb\u0dca\u0dad\u0dd4\u0dc0","3 \u0dc0\u0db1 \u0d9a\u0dcf\u0dbb\u0dca\u0dad\u0dd4\u0dc0","4 \u0dc0\u0db1 \u0d9a\u0dcf\u0dbb\u0dca\u0dad\u0dd4\u0dc0"],t.s)
 B.a0F=s(["EEEE, d MMMM y\u202f'\u0433'.","d MMMM y\u202f'\u0433'.","d MMM y\u202f'\u0433'.","d.MM.yy"],t.s)
 B.aeQ=new A.n(!0,B.X,null,null,null,null,13,B.bd,null,0.5,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.ah5=new A.bv("bubblercustomer",null,B.aeQ,null,null,null,null,null,null,null)
+B.ah6=new A.bv("bubblercustomer",null,B.aeQ,null,null,null,null,null,null,null)
 B.ad9=new A.n(!0,B.X,null,"Outfit",null,null,20,B.aG,null,-0.5,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.ahq=new A.bv("Choose Your Laundry",null,B.ad9,null,null,null,null,null,null,null)
-B.a0G=s([B.ah5,B.ahq],t.p)
+B.a0G=s([B.ah6,B.ahq],t.p)
 B.k2=s(["\u0e21.\u0e04.","\u0e01.\u0e1e.","\u0e21\u0e35.\u0e04.","\u0e40\u0e21.\u0e22.","\u0e1e.\u0e04.","\u0e21\u0e34.\u0e22.","\u0e01.\u0e04.","\u0e2a.\u0e04.","\u0e01.\u0e22.","\u0e15.\u0e04.","\u0e1e.\u0e22.","\u0e18.\u0e04."],t.s)
 B.a0J=s(["\u041d\u044d\u0433\u0434\u04af\u0433\u044d\u044d\u0440 \u0441\u0430\u0440","\u0425\u043e\u0451\u0440\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0413\u0443\u0440\u0430\u0432\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0414\u04e9\u0440\u04e9\u0432\u0434\u04af\u0433\u044d\u044d\u0440 \u0441\u0430\u0440","\u0422\u0430\u0432\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0417\u0443\u0440\u0433\u0430\u0430\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0414\u043e\u043b\u043e\u043e\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u041d\u0430\u0439\u043c\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0415\u0441\u0434\u04af\u0433\u044d\u044d\u0440 \u0441\u0430\u0440","\u0410\u0440\u0430\u0432\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440","\u0410\u0440\u0432\u0430\u043d \u043d\u044d\u0433\u0434\u04af\u0433\u044d\u044d\u0440 \u0441\u0430\u0440","\u0410\u0440\u0432\u0430\u043d \u0445\u043e\u0451\u0440\u0434\u0443\u0433\u0430\u0430\u0440 \u0441\u0430\u0440"],t.s)
 B.yC=s(["dom.","seg.","ter.","qua.","qui.","sex.","s\xe1b."],t.s)
@@ -114737,15 +114737,15 @@ B.anf=new A.UP(0,"start")
 B.a6M=new A.UP(1,"end")
 B.a6N=new A.UQ(0,"nearestOverlay")
 B.a6O=new A.UQ(1,"rootOverlay")
-B.ah2=new A.bv("Finding available branch for your location\u2026",null,null,null,null,null,null,null,null,null)
-B.a6P=new A.as(B.mO,B.ah2,null)
+B.ah3=new A.bv("Finding available branch for your location\u2026",null,null,null,null,null,null,null,null,null)
+B.a6P=new A.as(B.mO,B.ah3,null)
 B.cp=new A.awb(1,"down")
 B.qA=new A.l2(2,null,null,null,null,null,null,null,null,null)
 B.aaO=new A.bM(14,14,B.qA,null)
 B.i5=new A.bM(8,null,null,null)
 B.pn=new A.n(!0,null,null,null,null,null,12,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
-B.ah0=new A.bv("Checking service areas...",null,B.pn,null,null,null,null,null,null,null)
-B.XS=s([B.aaO,B.i5,B.ah0],t.p)
+B.ah1=new A.bv("Checking service areas...",null,B.pn,null,null,null,null,null,null,null)
+B.XS=s([B.aaO,B.i5,B.ah1],t.p)
 B.a8F=new A.tc(B.aR,B.k,B.n,B.u,null,B.cp,null,0,B.XS,null)
 B.a6R=new A.as(B.rI,B.a8F,null)
 B.PX=new A.Z(0,12,0,0)
@@ -115158,8 +115158,8 @@ B.aht=new A.bv("Profile updated.",null,null,null,null,null,null,null,null,null)
 B.ab_=new A.lH(B.aht,null,null,null,null,null,null,null,null,null,null,null,null,B.hc,!1,null,null,null,B.S,null)
 B.agO=new A.bv("Thank you. Your feedback has been submitted.",null,null,null,null,null,null,null,null,null)
 B.ab0=new A.lH(B.agO,null,null,null,null,null,null,null,null,null,null,null,null,B.hc,!1,null,null,null,B.S,null)
-B.ah7=new A.bv("Signed in for this session. Secure sign-in storage is unavailable.",null,null,null,null,null,null,null,null,null)
-B.ab1=new A.lH(B.ah7,null,null,null,null,null,null,null,null,null,null,null,null,B.hc,!1,null,null,null,B.S,null)
+B.ah8=new A.bv("Signed in for this session. Secure sign-in storage is unavailable.",null,null,null,null,null,null,null,null,null)
+B.ab1=new A.lH(B.ah8,null,null,null,null,null,null,null,null,null,null,null,null,B.hc,!1,null,null,null,B.S,null)
 B.Jv=new A.FQ(0,"permissive")
 B.ab2=new A.FQ(1,"normal")
 B.ab3=new A.FQ(2,"forced")
@@ -115578,22 +115578,22 @@ B.agP=new A.bv("Try again",null,null,null,null,null,null,null,null,null)
 B.agQ=new A.bv("Continue as guest",null,null,null,null,null,null,null,null,null)
 B.agR=new A.bv("To delete your account and associated data, please contact Vclean support. Your data will be removed as described in the privacy policy.",null,null,null,null,null,null,null,null,null)
 B.po=new A.bv("Continue",null,null,null,null,null,null,null,null,null)
-B.agT=new A.bv("OK",null,null,null,null,null,null,null,null,null)
-B.agU=new A.bv("Sign in to track this pickup directly in your account.",null,B.ic,null,null,null,null,null,null,null)
+B.agT=new A.bv("Send via SMS",null,null,null,null,null,null,null,null,null)
+B.agU=new A.bv("OK",null,null,null,null,null,null,null,null,null)
+B.agV=new A.bv("Sign in to track this pickup directly in your account.",null,B.ic,null,null,null,null,null,null,null)
 B.pp=new A.bv("Cancel",null,null,null,null,null,null,null,null,null)
-B.agV=new A.bv("Sign in / Register",null,null,null,null,null,null,null,null,null)
+B.agW=new A.bv("Sign in / Register",null,null,null,null,null,null,null,null,null)
 B.pq=new A.bv("Add address",null,null,null,null,null,null,null,null,null)
 B.JZ=new A.bv("Delete",null,null,null,null,null,null,null,null,null)
-B.agW=new A.bv("Edit",null,null,null,null,null,null,null,null,null)
-B.agX=new A.bv("See full rate card",null,null,null,null,null,null,null,null,null)
+B.agX=new A.bv("Edit",null,null,null,null,null,null,null,null,null)
+B.agY=new A.bv("See full rate card",null,null,null,null,null,null,null,null,null)
 B.K_=new A.bv("Close",null,null,null,null,null,null,null,null,null)
-B.agY=new A.bv("Add & save a new address",null,null,null,null,null,null,null,null,null)
-B.agZ=new A.bv("Your request has been sent to Vclean.",null,null,null,null,null,null,null,null,null)
-B.ah_=new A.bv("How was your experience?",null,null,null,null,null,null,null,null,null)
-B.ah1=new A.bv("Request to serve my area",null,null,null,null,null,null,null,null,null)
-B.ah3=new A.bv("Change number",null,null,null,null,null,null,null,null,null)
-B.ah4=new A.bv("Not now",null,null,null,null,null,null,null,null,null)
-B.ah8=new A.bv("Send via SMS instead (Twilio)",null,null,null,null,null,null,null,null,null)
+B.agZ=new A.bv("Add & save a new address",null,null,null,null,null,null,null,null,null)
+B.ah_=new A.bv("Your request has been sent to Vclean.",null,null,null,null,null,null,null,null,null)
+B.ah0=new A.bv("How was your experience?",null,null,null,null,null,null,null,null,null)
+B.ah2=new A.bv("Request to serve my area",null,null,null,null,null,null,null,null,null)
+B.ah4=new A.bv("Change number",null,null,null,null,null,null,null,null,null)
+B.ah5=new A.bv("Not now",null,null,null,null,null,null,null,null,null)
 B.ah9=new A.bv("Log in",null,null,null,null,null,null,null,null,null)
 B.ahb=new A.bv("Rate your experience",null,null,null,null,null,null,null,null,null)
 B.ahc=new A.bv("Delete account",null,null,null,null,null,null,null,null,null)

@@ -498,7 +498,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                           : () => requestCode(
                                               resend: true, channel: 'sms'),
                                       icon: const Icon(Icons.sms_outlined, size: 16),
-                                      label: const Text('Send via SMS instead (Twilio)'),
+                                      label: const Text('Send via SMS'),
                                     ),
                                   ],
                                   const SizedBox(height: 6),
