@@ -36,46 +36,6 @@ class _LoginScreenState extends State<LoginScreen> {
   static const _bareField = neuBareField;
   static const _muted = BrandColors.muted;
 
-  static const _greetings = [
-    (text: 'Welcome', lang: 'English'),
-    (text: 'സ്വാഗതം', lang: 'മലയാളം'),
-    (text: 'స్వాగతం', lang: 'తెలుగు'),
-    (text: 'வணக்கம்', lang: 'தமிழ்'),
-    (text: 'सुस्वागतम', lang: 'मराठी'),
-    (text: 'स्वागत है', lang: 'हिन्दी'),
-    (text: 'ಸುಸ್ವಾಗತ', lang: 'ಕನ್ನಡ'),
-  ];
-
-  int _greetingIndex = 0;
-  Timer? _greetingTimer;
-  bool _manualGreeting = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _startGreetingTimer();
-  }
-
-  void _startGreetingTimer() {
-    _greetingTimer?.cancel();
-    if (_manualGreeting) return;
-    if (MediaQuery.disableAnimationsOf(context)) return;
-    _greetingTimer = Timer.periodic(const Duration(milliseconds: 2800), (_) {
-      if (!mounted || requestId != null || _manualGreeting) return;
-      setState(() {
-        _greetingIndex = (_greetingIndex + 1) % _greetings.length;
-      });
-    });
-  }
-
-  void _selectGreeting(int index) {
-    setState(() {
-      _manualGreeting = true;
-      _greetingIndex = index;
-    });
-    _greetingTimer?.cancel();
-  }
-
   final phone = TextEditingController(), code = TextEditingController();
   final form = GlobalKey<FormState>();
   String? requestId, error, _sentChannel;
@@ -166,7 +126,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
-    _greetingTimer?.cancel();
     timer?.cancel();
     phone.dispose();
     code.dispose();
@@ -270,43 +229,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           const SizedBox(height: 16),
                           if (sending) ...[
-                            SizedBox(
-                              height: 44,
-                              child: Center(
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 300),
-                                  layoutBuilder: (currentChild, previousChildren) =>
-                                      Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      ...previousChildren,
-                                      if (currentChild != null) currentChild,
-                                    ],
-                                  ),
-                                  transitionBuilder: (child, animation) =>
-                                      FadeTransition(
-                                    opacity: CurvedAnimation(
-                                      parent: animation,
-                                      curve: Curves.easeInOut,
-                                    ),
-                                    child: child,
-                                  ),
-                                  child: Text(
-                                    _greetings[_greetingIndex].text,
-                                    key: ValueKey<int>(_greetingIndex),
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: BrandColors.ink,
-                                      fontFamily: Bubbler.display,
-                                      fontSize: 32,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: -0.8,
-                                    ),
-                                  ),
-                                ),
+                            const Text(
+                              'Welcome',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: BrandColors.ink,
+                                fontFamily: Bubbler.display,
+                                fontSize: 32,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.8,
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 6),
                             const Text(
                               'Sign in or sign up with your mobile number',
                               textAlign: TextAlign.center,
@@ -316,55 +250,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 height: 1.4,
                               ),
                             ),
-                            const SizedBox(height: 10),
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  for (int i = 0; i < _greetings.length; i++) ...[
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(20),
-                                      onTap: () => _selectGreeting(i),
-                                      child: AnimatedContainer(
-                                        duration:
-                                            const Duration(milliseconds: 250),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 13,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: _greetingIndex == i
-                                              ? BrandColors.purple
-                                              : Colors.white,
-                                          borderRadius:
-                                              BorderRadius.circular(20),
-                                          border: Border.all(
-                                            color: _greetingIndex == i
-                                                ? BrandColors.purple
-                                                : Bubbler.line,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          _greetings[i].lang,
-                                          style: TextStyle(
-                                            color: _greetingIndex == i
-                                                ? BrandColors.primaryTextOnPrimary
-                                                : Bubbler.ink,
-                                            fontSize: 12,
-                                            fontWeight: _greetingIndex == i
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    if (i < _greetings.length - 1)
-                                      const SizedBox(width: 6),
-                                  ],
-                                ],
-                              ),
-                            ),
+                            const SizedBox(height: 16),
                           ] else ...[
                             const Text(
                               'Verification Code',

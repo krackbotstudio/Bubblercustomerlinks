@@ -65,9 +65,6 @@ class _VcleanAppState extends State<VcleanApp> {
     themeMode: dark ? ThemeMode.dark : ThemeMode.light,
     supportedLocales: const [
       Locale('en'),
-      Locale('ta'),
-      Locale('ml'),
-      Locale('hi'),
     ],
     localizationsDelegates: const [
       GlobalMaterialLocalizations.delegate,
