@@ -235,12 +235,20 @@ class BrandInfo {
     return null;
   }
 
-  factory BrandInfo.parse(Map<String, dynamic> json) {
+  factory BrandInfo.parse(
+    Map<String, dynamic> json, {
+    String? expectedBrandId,
+    bool allowAnyBrand = false,
+  }) {
     final rawBrandId = json['brandId'] ?? json['id'];
-    if (rawBrandId != null && rawBrandId != AppConfig.brandId) {
-      throw const FormatException('Brand mismatch');
+    if (!allowAnyBrand) {
+      final expected = expectedBrandId ?? AppConfig.brandId;
+      if (rawBrandId != null && rawBrandId != expected) {
+        throw const FormatException('Brand mismatch');
+      }
     }
-    final targetBrandId = (rawBrandId ?? AppConfig.brandId) as String;
+    final targetBrandId =
+        (expectedBrandId ?? rawBrandId ?? AppConfig.brandId) as String;
     final branches = <Branch>[];
     for (final item in (json['branches'] as List? ?? [])) {
       if (item is Map &&
@@ -309,8 +317,8 @@ class BrandApi {
         .toList();
   }
 
-  Future<BrandInfo> load() async {
-    final slug = resolveBrandSlug();
+  Future<BrandInfo> load({String? targetSlug}) async {
+    final slug = targetSlug ?? resolveBrandSlug();
     final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
     final response = await client
         .get(
@@ -330,7 +338,11 @@ class BrandApi {
         json['defaultBranchPrimaryColor'] as String?;
     final secondaryColor = json['secondaryColor'] as String? ??
         json['defaultBranchSecondaryColor'] as String?;
-    final info = BrandInfo.parse(json);
+    final info = BrandInfo.parse(
+      json,
+      expectedBrandId: brandId,
+      allowAnyBrand: true,
+    );
 
     AppConfig.setBrand(
       slug: slug,
@@ -366,38 +378,6 @@ class BrandApi {
   }
 
   Future<BrandInfo> loadForSlug(String customSlug) async {
-    final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
-    final response = await client
-        .get(
-          Uri.parse(
-            '$base/branding/public/${Uri.encodeComponent(customSlug)}',
-          ),
-        )
-        .timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200) {
-      throw const FormatException('Brand information unavailable');
-    }
-    final json = jsonDecode(response.body) as Map<String, dynamic>;
-    final brandId = (json['brandId'] ?? json['id'] ?? AppConfig.brandId) as String;
-    final brandCode = (json['code'] ?? customSlug) as String;
-    final businessName = (json['businessName'] ?? json['name'] ?? customSlug) as String;
-    final primaryColor = json['primaryColor'] as String? ??
-        json['defaultBranchPrimaryColor'] as String?;
-    final secondaryColor = json['secondaryColor'] as String? ??
-        json['defaultBranchSecondaryColor'] as String?;
-    final info = BrandInfo.parse(json);
-
-    AppConfig.setBrand(
-      slug: customSlug,
-      code: brandCode,
-      id: brandId,
-      name: businessName,
-      logoUrl: info.displayLogo,
-      primaryColor: primaryColor,
-      secondaryColor: secondaryColor,
-    );
-    BrandColors.setDynamicColors(primaryColor, secondaryColor);
-
-    return info;
+    return load(targetSlug: customSlug);
   }
 }

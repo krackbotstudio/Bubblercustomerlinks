@@ -379,13 +379,13 @@ class _LocationBar extends StatelessWidget {
                 Container(
                   width: 42,
                   height: 42,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: Bubbler.yellow,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.my_location_rounded,
-                    color: Bubbler.ink,
+                    color: BrandColors.primaryTextOnPrimary,
                     size: 20,
                   ),
                 ),
@@ -973,7 +973,11 @@ class _QtyButton extends StatelessWidget {
           child: SizedBox(
             width: 26,
             height: 26,
-            child: Icon(icon, size: 16, color: Bubbler.ink),
+            child: Icon(
+              icon,
+              size: 16,
+              color: filled ? BrandColors.primaryTextOnPrimary : Bubbler.ink,
+            ),
           ),
         ),
       ),

@@ -60,7 +60,7 @@ abstract final class Bubbler {
   static const cream = Color(0xFFFDF6F0);
   static const ink = Color(0xFF1E1C2B);
   static const navy = Color(0xFF242132);
-  static const yellow = Color(0xFFFFC20E);
+  static Color get yellow => BrandColors.purple;
   static const line = Color(0xFFEFE5DA);
   static const card = Color(0xFFFFFFFF);
   static const cardDark = Color(0xFF2C2940);
@@ -378,8 +378,8 @@ ThemeData customerTheme(bool dark) {
       contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
-      color: Bubbler.yellow,
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: BrandColors.purple,
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
@@ -425,20 +425,20 @@ class BrandBackdrop extends StatelessWidget {
     child: Stack(
       fit: StackFit.expand,
       children: [
-        const Positioned(
+        Positioned(
           top: -70,
           right: -30,
-          child: _GlowOrb(240, Color(0x66FFC20E)),
+          child: _GlowOrb(240, BrandColors.purple.withValues(alpha: 0.25)),
         ),
         const Positioned(
           top: 220,
           left: -80,
           child: _GlowOrb(200, Color(0x33242132)),
         ),
-        const Positioned(
+        Positioned(
           bottom: 80,
           right: -40,
-          child: _GlowOrb(160, Color(0x44FFC20E)),
+          child: _GlowOrb(160, BrandColors.purple.withValues(alpha: 0.18)),
         ),
         ?child,
       ],
@@ -648,8 +648,8 @@ class NeuIconButton extends StatelessWidget {
       duration: const Duration(milliseconds: 200),
       child: DecoratedBox(
         decoration: accent
-            ? const BoxDecoration(
-                color: Bubbler.yellow,
+            ? BoxDecoration(
+                gradient: brandGradient,
                 shape: BoxShape.circle,
               )
             : const BoxDecoration(),
@@ -659,7 +659,7 @@ class NeuIconButton extends StatelessWidget {
           icon: Icon(icon, size: 21),
           style: IconButton.styleFrom(
             foregroundColor: accent
-                ? Bubbler.ink
+                ? BrandColors.primaryTextOnPrimary
                 : Theme.of(context).colorScheme.onSurface,
             disabledForegroundColor: Theme.of(context).colorScheme.onSurface,
             fixedSize: Size(size, size),
@@ -864,6 +864,16 @@ class BrandMark extends StatelessWidget {
     final mark = url?.trim() ?? '';
     final initials = _BrandInitials(name: name, size: size);
     if (mark.isEmpty) return initials;
+    if (mark.startsWith('assets/')) {
+      return Image.asset(
+        mark,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        semanticLabel: name,
+        errorBuilder: (_, _, _) => initials,
+      );
+    }
     return Image.network(
       mark,
       width: size,

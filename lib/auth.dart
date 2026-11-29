@@ -19,7 +19,7 @@ class CustomerProfile {
         data['phone'] is! String ||
         (data['role'] as String? ?? '').toUpperCase() != 'CUSTOMER' ||
         (data['brandId'] != null && data['brandId'] != AppConfig.brandId)) {
-      throw const ApiException('Please use a Vclean customer account.');
+      throw ApiException('Please use a ${AppConfig.brandName} customer account.');
     }
     return CustomerProfile(
       id: data['id'] as String,

@@ -313,6 +313,7 @@ class _CustomerShellState extends State<CustomerShell> {
           await (widget.loadBrand?.call() ?? BrandApi(client).load());
       if (!mounted) return;
       BrandColors.setDynamicColors(result.primaryColor, result.secondaryColor);
+      updateBrowserBranding(result.name, result.displayLogo);
       setState(() {
         brand = result;
         loading = false;
@@ -557,6 +558,7 @@ class _CustomerShellState extends State<CustomerShell> {
           });
           final b = await BrandApi(client).loadForSlug(selected.code);
           if (mounted) {
+            updateBrowserBranding(b.name, b.displayLogo);
             setState(() {
               brand = b;
               loading = false;
@@ -570,109 +572,112 @@ class _CustomerShellState extends State<CustomerShell> {
       );
     }
 
-    return Scaffold(
-      body: DecoratedBox(
-        decoration: pageBackdrop(widget.dark),
-        child: SafeArea(
-          bottom: login,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: login
-                  ? LoginScreen(
-                      auth: auth,
-                      onAuthenticated: authenticated,
-                      brand: brand,
-                      enableVideo: widget.enableVideo,
-                      onSkip: () => navigate(tab),
-                      onChangeBrand: () {
-                        updateBrowserUrl('/');
-                        setState(() => showBrandSelector = true);
-                      },
-                    )
-                  : Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 16, 18, 12),
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: BrandMark(
-                                  url:
-                                      brand?.displayLogo ??
-                                      AppConfig.brandLogoUrl,
-                                  name: brand?.name ?? AppConfig.brandName,
-                                  size: 34,
+    return Theme(
+      data: customerTheme(widget.dark),
+      child: Scaffold(
+        body: DecoratedBox(
+          decoration: pageBackdrop(widget.dark),
+          child: SafeArea(
+            bottom: login,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: login
+                    ? LoginScreen(
+                        auth: auth,
+                        onAuthenticated: authenticated,
+                        brand: brand,
+                        enableVideo: widget.enableVideo,
+                        onSkip: () => navigate(tab),
+                        onChangeBrand: () {
+                          updateBrowserUrl('/');
+                          setState(() => showBrandSelector = true);
+                        },
+                      )
+                    : Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 16, 18, 12),
+                            child: Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: BrandMark(
+                                    url:
+                                        brand?.displayLogo ??
+                                        AppConfig.brandLogoUrl,
+                                    name: brand?.name ?? AppConfig.brandName,
+                                    size: 34,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      session?.customer.name
-                                                  ?.trim()
-                                                  .isNotEmpty ==
-                                              true
-                                          ? 'Hello ${session!.customer.name!.trim()}'
-                                          : 'Hello',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineSmall
-                                          ?.copyWith(fontSize: 22),
-                                    ),
-                                    Text(
-                                      brand?.name ?? AppConfig.brandName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: mutedText(context),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        session?.customer.name
+                                                    ?.trim()
+                                                    .isNotEmpty ==
+                                                true
+                                            ? 'Hello ${session!.customer.name!.trim()}'
+                                            : 'Hello',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .headlineSmall
+                                            ?.copyWith(fontSize: 22),
                                       ),
-                                    ),
-                                  ],
+                                      Text(
+                                        brand?.name ?? AppConfig.brandName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: mutedText(context),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              NeuIconButton(
-                                icon: widget.dark
-                                    ? Icons.light_mode
-                                    : Icons.dark_mode,
-                                tooltip: 'Toggle Dark/Light Mode',
-                                onPressed: widget.toggleTheme,
-                                accent: true,
-                              ),
-                              const SizedBox(width: 10),
-                              NeuIconButton(
-                                icon: Icons.notifications_none,
-                                tooltip: 'Notifications',
-                                onPressed: showNotificationsSheet,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: switch (tab) {
-                            0 => home(),
-                            1 => PricesScreen(
-                              branches: brand?.branches ?? const [],
-                              refreshBranches: refreshBrand,
-                              loadCatalogue:
-                                  widget.loadCatalogue ??
-                                  (id) => CatalogApi(
-                                    CustomerApi(client),
-                                  ).load(id, brand?.branches ?? const []),
+                                NeuIconButton(
+                                  icon: widget.dark
+                                      ? Icons.light_mode
+                                      : Icons.dark_mode,
+                                  tooltip: 'Toggle Dark/Light Mode',
+                                  onPressed: widget.toggleTheme,
+                                  accent: true,
+                                ),
+                                const SizedBox(width: 10),
+                                NeuIconButton(
+                                  icon: Icons.notifications_none,
+                                  tooltip: 'Notifications',
+                                  onPressed: showNotificationsSheet,
+                                ),
+                              ],
                             ),
-                            2 => orders(),
-                            _ => profile(),
-                          },
-                        ),
-                        navigation(),
-                      ],
-                    ),
+                          ),
+                          Expanded(
+                            child: switch (tab) {
+                              0 => home(),
+                              1 => PricesScreen(
+                                branches: brand?.branches ?? const [],
+                                refreshBranches: refreshBrand,
+                                loadCatalogue:
+                                    widget.loadCatalogue ??
+                                    (id) => CatalogApi(
+                                      CustomerApi(client),
+                                    ).load(id, brand?.branches ?? const []),
+                              ),
+                              2 => orders(),
+                              _ => profile(),
+                            },
+                          ),
+                          navigation(),
+                        ],
+                      ),
+              ),
             ),
           ),
         ),
