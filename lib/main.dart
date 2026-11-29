@@ -754,7 +754,7 @@ class _CustomerShellState extends State<CustomerShell> {
                             size: 22,
                             color: tab == item.$1
                                 ? BrandColors.primaryTextOnPrimary
-                                : fg.withValues(alpha: .5),
+                                : fg.withValues(alpha: widget.dark ? .75 : .5),
                           ),
                           if (tab == item.$1) ...[
                             const SizedBox(width: 8),

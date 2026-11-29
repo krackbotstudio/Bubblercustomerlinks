@@ -165,23 +165,31 @@ Widget _gradientButtonLayer(
 ) {
   final disabled = states.contains(WidgetState.disabled);
   final pressed = states.contains(WidgetState.pressed);
-  return AnimatedOpacity(
-    opacity: disabled ? .55 : 1,
-    duration: const Duration(milliseconds: 200),
-    child: DecoratedBox(
+  final dark = Theme.of(context).brightness == Brightness.dark;
+
+  if (disabled) {
+    return DecoratedBox(
       decoration: ShapeDecoration(
         shape: const StadiumBorder(),
-        gradient: brandGradient,
-        shadows: [
-          BoxShadow(
-            color: BrandColors.purple.withValues(alpha: pressed ? .25 : .4),
-            blurRadius: pressed ? 10 : 22,
-            offset: Offset(0, pressed ? 4 : 10),
-          ),
-        ],
+        color: dark ? const Color(0xFF28253B) : const Color(0xFFEBE6DF),
       ),
       child: child,
+    );
+  }
+
+  return DecoratedBox(
+    decoration: ShapeDecoration(
+      shape: const StadiumBorder(),
+      gradient: brandGradient,
+      shadows: [
+        BoxShadow(
+          color: BrandColors.purple.withValues(alpha: pressed ? .25 : .4),
+          blurRadius: pressed ? 10 : 22,
+          offset: Offset(0, pressed ? 4 : 10),
+        ),
+      ],
     ),
+    child: child,
   );
 }
 
@@ -335,7 +343,7 @@ ThemeData customerTheme(bool dark) {
         disabledBackgroundColor: Colors.transparent,
         foregroundColor: BrandColors.primaryTextOnPrimary,
         disabledForegroundColor:
-            BrandColors.primaryTextOnPrimary.withValues(alpha: 0.6),
+            dark ? BrandColors.mutedDark : BrandColors.muted,
         shadowColor: Colors.transparent,
         elevation: 0,
         shape: const StadiumBorder(),

@@ -494,8 +494,10 @@ class _DayChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
     final ink = selected
-        ? Bubbler.ink
+        ? (dark ? Colors.white : Bubbler.ink)
         : Theme.of(context).colorScheme.onSurface;
     return InkWell(
       onTap: onTap,
@@ -504,7 +506,9 @@ class _DayChip extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFFF4DC) : Colors.transparent,
+          color: selected
+              ? (dark ? primary : const Color(0xFFFFF4DC))
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -514,7 +518,9 @@ class _DayChip extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: selected ? Bubbler.ink : mutedText(context),
+                color: selected
+                    ? (dark ? Colors.white.withValues(alpha: .85) : Bubbler.ink)
+                    : mutedText(context),
               ),
             ),
             const SizedBox(height: 6),
@@ -548,6 +554,7 @@ class _Step extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: EdgeInsets.only(bottom: last ? 0 : 22),
       child: Column(
@@ -561,7 +568,9 @@ class _Step extends StatelessWidget {
                   fontFamily: Bubbler.display,
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: active ? Bubbler.ink : mutedText(context),
+                  color: active
+                      ? (dark ? Theme.of(context).colorScheme.onSurface : Bubbler.ink)
+                      : mutedText(context),
                 ),
               ),
               const SizedBox(width: 8),
@@ -597,6 +606,13 @@ class _RateCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final primary = Theme.of(context).colorScheme.primary;
+    final iconColor = dark ? BrandColors.purpleSoft : primary;
+    final iconBg = dark
+        ? BrandColors.purpleBright.withValues(alpha: .28)
+        : primary.withValues(alpha: .12);
+    final arrowBg = dark
+        ? BrandColors.purpleBright.withValues(alpha: .20)
+        : primary.withValues(alpha: .08);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -612,12 +628,12 @@ class _RateCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: primary.withValues(alpha: .12),
+                  color: iconBg,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(
                   Icons.receipt_long_rounded,
-                  color: primary,
+                  color: iconColor,
                   size: 22,
                 ),
               ),
@@ -651,13 +667,13 @@ class _RateCard extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: primary.withValues(alpha: .08),
+                  color: arrowBg,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   Icons.arrow_forward_rounded,
                   size: 18,
-                  color: primary,
+                  color: iconColor,
                 ),
               ),
             ],
@@ -808,7 +824,7 @@ class _WearTabs extends StatelessWidget {
                             ? FontWeight.w800
                             : FontWeight.w600,
                         color: group.id == selected
-                            ? Bubbler.ink
+                            ? Theme.of(context).colorScheme.onSurface
                             : mutedText(context),
                       ),
                     ),
@@ -964,7 +980,9 @@ class _QtyButton extends StatelessWidget {
             child: Icon(
               icon,
               size: 16,
-              color: filled ? BrandColors.primaryTextOnPrimary : Bubbler.ink,
+              color: filled
+                  ? BrandColors.primaryTextOnPrimary
+                  : Theme.of(context).colorScheme.onSurface,
             ),
           ),
         ),
@@ -1037,15 +1055,20 @@ class _TimeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final parts = label.split(' – ');
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
+    final selectedColor = dark ? primary : const Color(0xFFFFF4DC);
+    final borderColor = selected
+        ? (dark ? BrandColors.purpleBright : Bubbler.yellow)
+        : (dark ? const Color(0x28FFFFFF) : Bubbler.line);
     return Material(
       color: selected
-          ? const Color(0xFFFFF4DC)
+          ? selectedColor
           : (dark ? Bubbler.cardDark : Colors.white),
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: selected ? Bubbler.yellow : Bubbler.line,
+          color: borderColor,
           width: selected ? 1.5 : 1,
         ),
       ),
@@ -1059,9 +1082,12 @@ class _TimeCard extends StatelessWidget {
               Text(
                 parts.first,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 13,
+                  color: selected
+                      ? (dark ? Colors.white : Bubbler.ink)
+                      : Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               if (parts.length > 1) ...[
@@ -1069,7 +1095,14 @@ class _TimeCard extends StatelessWidget {
                 Text(
                   parts.last,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, color: mutedText(context)),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: selected
+                        ? (dark
+                            ? Colors.white.withValues(alpha: .8)
+                            : Bubbler.ink.withValues(alpha: .7))
+                        : mutedText(context),
+                  ),
                 ),
               ],
             ],

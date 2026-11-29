@@ -481,16 +481,18 @@ class _AddressEditorState extends State<AddressEditor> {
   }
 
   Future<void> requestArea() async {
-    if (busy || requested || !form.currentState!.validate()) return;
+    final pin = pincode.text.trim();
+    if (busy || requested || !RegExp(r'^[1-9]\d{5}$').hasMatch(pin)) return;
     setState(() {
       busy = true;
       error = null;
     });
     try {
+      final addr = line.trim().isEmpty ? 'Pincode: $pin' : line.trim();
       await widget.api.requestArea(
         widget.session.customer,
-        pincode.text.trim(),
-        line,
+        pin,
+        addr,
       );
       if (mounted) setState(() => requested = true);
     } catch (e) {
