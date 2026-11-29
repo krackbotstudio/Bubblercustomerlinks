@@ -497,7 +497,7 @@ class _DayChip extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final primary = Theme.of(context).colorScheme.primary;
     final ink = selected
-        ? (dark ? Colors.white : Bubbler.ink)
+        ? Colors.white
         : Theme.of(context).colorScheme.onSurface;
     return InkWell(
       onTap: onTap,
@@ -506,9 +506,7 @@ class _DayChip extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
-          color: selected
-              ? (dark ? primary : const Color(0xFFFFF4DC))
-              : Colors.transparent,
+          color: selected ? primary : Colors.transparent,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -519,7 +517,7 @@ class _DayChip extends StatelessWidget {
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: selected
-                    ? (dark ? Colors.white.withValues(alpha: .85) : Bubbler.ink)
+                    ? Colors.white.withValues(alpha: .85)
                     : mutedText(context),
               ),
             ),
