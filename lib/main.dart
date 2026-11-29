@@ -349,7 +349,7 @@ class _CustomerShellState extends State<CustomerShell> {
   bool get _basketHasItems => basket.values.any((count) => count > 0);
 
   Future<void> openBooking() async {
-    if (pickupDate == null || pickupWindow == null || !_basketHasItems) return;
+    if (pickupDate == null || pickupWindow == null) return;
     final today = DateUtils.dateOnly(DateTime.now());
     if (DateUtils.dateOnly(pickupDate!).isBefore(today)) {
       setState(() {

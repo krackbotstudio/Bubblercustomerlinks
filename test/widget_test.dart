@@ -6,6 +6,7 @@ import 'package:vclean_laundry/auth.dart';
 import 'package:vclean_laundry/catalog.dart';
 import 'package:vclean_laundry/account_data.dart';
 import 'package:vclean_laundry/customer_api.dart';
+import 'package:vclean_laundry/booking_journey.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -203,9 +204,6 @@ void main() {
       await reveal(tester, find.byKey(const Key('pickup-window-1')));
       await tester.tap(find.byKey(const Key('pickup-window-1')));
       await tester.pumpAndSettle();
-      await reveal(tester, find.byKey(const Key('laundry-shirt')));
-      await tester.tap(find.byKey(const Key('laundry-shirt')));
-      await tester.pumpAndSettle();
       await navigate(tester, 1);
       await navigate(tester, 0);
       expect(
@@ -285,9 +283,6 @@ void main() {
       await reveal(tester, find.byKey(const Key('pickup-window-1')));
       await tester.tap(find.byKey(const Key('pickup-window-1')));
       await tester.pumpAndSettle();
-      await reveal(tester, find.byKey(const Key('laundry-shirt')));
-      await tester.tap(find.byKey(const Key('laundry-shirt')));
-      await tester.pumpAndSettle();
       await reveal(tester, find.byKey(const Key('home-continue')));
       await tester.tap(find.byKey(const Key('home-continue')));
       await tester.pumpAndSettle();
@@ -306,8 +301,42 @@ void main() {
   testWidgets('laundry pieces can be added, reduced, and removed', (
     tester,
   ) async {
-    await start(tester, width: 390);
-    await navigate(tester, 0);
+    final basket = <String, int>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                final count = basket.values.fold<int>(0, (s, n) => s + n);
+                final totalPaise = laundryPieces.fold<int>(
+                  0,
+                  (s, p) => s + p.paise * (basket[p.id] ?? 0),
+                );
+                return BasketStep(
+                  basketKey: GlobalKey(),
+                  pieceKeys: {for (final p in laundryPieces) p.id: GlobalKey()},
+                  basket: basket,
+                  popping: false,
+                  totalPaise: totalPaise,
+                  count: count,
+                  onDrop: (p) =>
+                      setState(() => basket[p.id] = (basket[p.id] ?? 0) + 1),
+                  onRemove: (id) => setState(() {
+                    final next = (basket[id] ?? 0) - 1;
+                    if (next <= 0) {
+                      basket.remove(id);
+                    } else {
+                      basket[id] = next;
+                    }
+                  }),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
     await reveal(tester, find.byKey(const Key('laundry-shirt')));
     await tester.tap(find.byKey(const Key('laundry-shirt')));
     await tester.pumpAndSettle();

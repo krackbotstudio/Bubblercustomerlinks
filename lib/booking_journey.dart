@@ -290,7 +290,6 @@ class _BookingJourneyState extends State<BookingJourney> {
       7,
       (index) => DateTime(today.year, today.month, today.day + index),
     );
-    final focus = pieceCount == 0 ? 0 : (widget.window == null ? 1 : 2);
     final place = widget.savedPlace ?? gpsPlace;
     return Stack(
       key: stackKey,
@@ -313,33 +312,18 @@ class _BookingJourneyState extends State<BookingJourney> {
             const SizedBox(height: 18),
             _Step(
               index: 1,
-              active: focus == 0,
+              active: true,
               title: 'Check our rate card',
               child: _RateCard(onOpenRates: widget.onOpenRates),
             ),
             _Step(
               index: 2,
-              active: focus == 1,
-              title: 'Add what you are sending',
-              child: _BasketStep(
-                basketKey: basketKey,
-                pieceKeys: pieceKeys,
-                basket: widget.basket,
-                popping: popping,
-                totalPaise: totalPaise,
-                count: pieceCount,
-                onDrop: dropPiece,
-                onRemove: widget.onRemoveItem,
-              ),
-            ),
-            _Step(
-              index: 3,
-              active: focus == 2,
+              active: true,
               last: true,
               title: 'Pick a time',
               child: _TimeStep(
                 window: widget.window,
-                ready: pieceCount > 0,
+                ready: true,
                 onWindowChanged: widget.onWindowChanged,
                 onContinue: widget.onContinue,
               ),
@@ -686,7 +670,7 @@ String _basketArt(int count) {
   return 'assets/laundry/basket_full.png';
 }
 
-class _BasketStep extends StatefulWidget {
+class BasketStep extends StatefulWidget {
   final GlobalKey basketKey;
   final Map<String, GlobalKey> pieceKeys;
   final Map<String, int> basket;
@@ -694,7 +678,7 @@ class _BasketStep extends StatefulWidget {
   final int totalPaise, count;
   final ValueChanged<LaundryPiece> onDrop;
   final ValueChanged<String> onRemove;
-  const _BasketStep({
+  const BasketStep({
     required this.basketKey,
     required this.pieceKeys,
     required this.basket,
@@ -706,10 +690,10 @@ class _BasketStep extends StatefulWidget {
   });
 
   @override
-  State<_BasketStep> createState() => _BasketStepState();
+  State<BasketStep> createState() => _BasketStepState();
 }
 
-class _BasketStepState extends State<_BasketStep> {
+class _BasketStepState extends State<BasketStep> {
   var wear = 'men';
 
   @override
