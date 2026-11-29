@@ -30,13 +30,9 @@ class CustomerApi {
     final base = baseUrl.replaceFirst(RegExp(r'/+$'), '');
     final uri = Uri.parse('$base$path').replace(queryParameters: query);
     final headers = <String, String>{
-      if (kIsWeb)
-        'x-portal-slug': AppConfig.brandCode
-      else ...{
-        'X-Brand-Code': AppConfig.brandCode,
-        'X-Brand-Id': AppConfig.brandId,
-        'x-portal-slug': AppConfig.brandCode,
-      },
+      'X-Brand-Code': AppConfig.brandCode,
+      'x-portal-slug': AppConfig.brandCode,
+      if (AppConfig.brandId.isNotEmpty) 'X-Brand-Id': AppConfig.brandId,
       if (token != null) 'Authorization': 'Bearer $token',
       if (body != null) 'Content-Type': 'application/json',
     };
