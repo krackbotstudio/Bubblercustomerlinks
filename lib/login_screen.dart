@@ -613,55 +613,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
-        if (widget.onChangeBrand != null || !sending)
-          Positioned(
-                top: 14,
-                left: 16,
-                child: SafeArea(
-                  child: Tooltip(
-                    message: !sending
-                        ? 'Back to phone number'
-                        : 'Back to laundry selection',
-                    child: InkWell(
-                      key: const Key('login-back-button'),
-                      onTap: () {
-                        if (!sending) {
-                          setState(() {
-                            requestId = null;
-                            code.clear();
-                            error = null;
-                          });
-                        } else if (widget.onChangeBrand != null) {
-                          widget.onChangeBrand!();
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Bubbler.line),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x12242132),
-                              blurRadius: 6,
-                              offset: Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.arrow_back_rounded,
-                          size: 16,
-                          color: Bubbler.ink,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+        ],
         ),
       ),
     );

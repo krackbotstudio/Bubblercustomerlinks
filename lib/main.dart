@@ -53,6 +53,11 @@ class VcleanApp extends StatefulWidget {
 }
 
 class _VcleanAppState extends State<VcleanApp> {
+  // Incremented whenever brand colors change so MaterialApp rebuilds its theme.
+  int _themeGeneration = 0;
+
+  void _onBrandColorChanged() => setState(() => _themeGeneration++);
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'bubblercustomer',
@@ -70,6 +75,7 @@ class _VcleanAppState extends State<VcleanApp> {
     ],
     home: CustomerShell(
       startAtLogin: true,
+      onBrandColorChanged: _onBrandColorChanged,
       loadBrand: widget.loadBrand,
       loadBanners: widget.loadBanners,
       loadCatalogue: widget.loadCatalogue,
@@ -86,6 +92,7 @@ class CustomerShell extends StatefulWidget {
   // Dark mode is disabled; always light. Kept as constant false to avoid
   // touching all widget.dark references in the state class.
   bool get dark => false;
+  final VoidCallback? onBrandColorChanged;
   final Future<BrandInfo> Function()? loadBrand;
   final Future<List<String>> Function()? loadBanners;
   final CatalogLoader? loadCatalogue;
@@ -95,6 +102,7 @@ class CustomerShell extends StatefulWidget {
   const CustomerShell({
     super.key,
     this.startAtLogin = true,
+    this.onBrandColorChanged,
     this.loadBrand,
     this.loadBanners,
     this.loadCatalogue,
@@ -305,6 +313,7 @@ class _CustomerShellState extends State<CustomerShell> {
           await (widget.loadBrand?.call() ?? BrandApi(client).load());
       if (!mounted) return;
       BrandColors.setDynamicColors(result.primaryColor, result.secondaryColor);
+      widget.onBrandColorChanged?.call();
       updateBrowserBranding(result.name, result.displayLogo);
       setState(() {
         brand = result;
@@ -557,6 +566,7 @@ class _CustomerShellState extends State<CustomerShell> {
           if (mounted) {
             updateBrowserBranding(b.name, b.displayLogo);
             BrandColors.setDynamicColors(b.primaryColor, b.secondaryColor);
+            widget.onBrandColorChanged?.call();
             setState(() {
               brand = b;
               loading = false;
