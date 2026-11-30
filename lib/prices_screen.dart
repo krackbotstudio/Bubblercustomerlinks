@@ -32,6 +32,17 @@ class _PricesScreenState extends State<PricesScreen>
   bool loading = false;
   int generation = 0;
 
+  static int _segmentPriority(String label) {
+    final trimmed = label.trim().toUpperCase();
+    if (trimmed.isEmpty) return 4;
+    final first = trimmed[0];
+    if (first == 'M') return 0;
+    if (first == 'W' || first == 'L') return 1;
+    if (first == 'K') return 2;
+    if (first == 'H') return 3;
+    return 4;
+  }
+
   List<(String, String)> _segmentsFor(List<CatalogItem> source) {
     final seen = <String, String>{};
     for (final item in source) {
@@ -42,7 +53,9 @@ class _PricesScreenState extends State<PricesScreen>
         seen.putIfAbsent(key, () => CatalogItem.segmentLabel(raw));
       }
     }
-    return seen.entries.map((e) => (e.key, e.value)).toList();
+    final list = seen.entries.map((e) => (e.key, e.value)).toList();
+    list.sort((a, b) => _segmentPriority(a.$2).compareTo(_segmentPriority(b.$2)));
+    return list;
   }
   @override
   void initState() {
@@ -133,10 +146,12 @@ class _PricesScreenState extends State<PricesScreen>
     final activeSegment = segments.any((s) => s.$1 == wear)
         ? wear
         : (segments.isEmpty ? '' : segments.first.$1);
+    final searching = search.text.trim().isNotEmpty;
     final filtered = items
         .where(
           (item) =>
-              item.listedFor(activeSegment) && item.matches(search.text),
+              (searching || item.listedFor(activeSegment)) &&
+              item.matches(search.text),
         )
         .toList();
     return RefreshIndicator(
