@@ -57,10 +57,27 @@ class CatalogItem {
   int? get startingPrice => prices.isEmpty
       ? null
       : prices.map((p) => p.paise).reduce((a, b) => a < b ? a : b);
+  static String segmentKey(String segment) =>
+      segment.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '-');
+
+  static String segmentLabel(String segment) {
+    final trimmed = segment.trim();
+    if (trimmed.isEmpty) return 'Other';
+    return trimmed
+        .split(RegExp(r'\s+'))
+        .map((word) {
+          if (word.isEmpty) return '';
+          return word[0].toUpperCase() + word.substring(1).toLowerCase();
+        })
+        .join(' ');
+  }
+
   /// Men, women, kids, or household, from a catalogue segment name.
   static String? wearForSegment(String segment) {
     final text = segment.toLowerCase();
-    if (text.contains('women') || text.contains('woman')) return 'women';
+    if (text.contains('women') || text.contains('woman') || text.contains('ladies')) {
+      return 'women';
+    }
     if (text.contains('kid') || text.contains('child')) return 'kids';
     if (text.contains('home') ||
         text.contains('linen') ||
@@ -71,12 +88,9 @@ class CatalogItem {
     return null;
   }
 
-  bool listedFor(String wear) {
-    final groups = {
-      for (final price in prices) wearForSegment(price.segment),
-    };
-    if (groups.contains(wear)) return true;
-    return groups.every((group) => group == null);
+  bool listedFor(String segmentId) {
+    if (segmentId.isEmpty) return true;
+    return prices.any((price) => segmentKey(price.segment) == segmentId);
   }
 
   bool matches(String query) {

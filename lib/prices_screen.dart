@@ -27,10 +27,23 @@ class _PricesScreenState extends State<PricesScreen>
   final search = TextEditingController();
   final scroll = ScrollController();
   String? branchId, flippedId, error;
-  var wear = 'men';
+  String wear = '';
   List<CatalogItem> items = [];
   bool loading = false;
   int generation = 0;
+
+  List<(String, String)> _segmentsFor(List<CatalogItem> source) {
+    final seen = <String, String>{};
+    for (final item in source) {
+      for (final price in item.prices) {
+        final raw = price.segment.trim();
+        if (raw.isEmpty) continue;
+        final key = CatalogItem.segmentKey(raw);
+        seen.putIfAbsent(key, () => CatalogItem.segmentLabel(raw));
+      }
+    }
+    return seen.entries.map((e) => (e.key, e.value)).toList();
+  }
   @override
   void initState() {
     super.initState();
@@ -76,9 +89,15 @@ class _PricesScreenState extends State<PricesScreen>
     try {
       final result = await widget.loadCatalogue(id);
       if (!mounted || request != generation) return;
+      final segments = _segmentsFor(result);
       setState(() {
         items = result;
         loading = false;
+        if (segments.isEmpty) {
+          wear = '';
+        } else if (!segments.any((s) => s.$1 == wear)) {
+          wear = segments.first.$1;
+        }
       });
     } catch (e) {
       if (!mounted || request != generation) return;
@@ -110,8 +129,15 @@ class _PricesScreenState extends State<PricesScreen>
 
   @override
   Widget build(BuildContext context) {
+    final segments = _segmentsFor(items);
+    final activeSegment = segments.any((s) => s.$1 == wear)
+        ? wear
+        : (segments.isEmpty ? '' : segments.first.$1);
     final filtered = items
-        .where((item) => item.listedFor(wear) && item.matches(search.text))
+        .where(
+          (item) =>
+              item.listedFor(activeSegment) && item.matches(search.text),
+        )
         .toList();
     return RefreshIndicator(
       onRefresh: refresh,
@@ -158,18 +184,21 @@ class _PricesScreenState extends State<PricesScreen>
                     ),
                     const SizedBox(height: 16),
                   ],
-                  _PriceWearBar(
-                    selected: wear,
-                    onSelect: (id) {
-                      if (id == wear) return;
-                      setState(() {
-                        wear = id;
-                        flippedId = null;
-                      });
-                      if (scroll.hasClients) scroll.jumpTo(0);
-                    },
-                  ),
-                  const SizedBox(height: 14),
+                  if (segments.isNotEmpty) ...[
+                    _PriceWearBar(
+                      segments: segments,
+                      selected: activeSegment,
+                      onSelect: (id) {
+                        if (id == activeSegment) return;
+                        setState(() {
+                          wear = id;
+                          flippedId = null;
+                        });
+                        if (scroll.hasClients) scroll.jumpTo(0);
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   NeuField(
                     leading: IconChip(
                       Icon(
@@ -247,7 +276,7 @@ class _PricesScreenState extends State<PricesScreen>
                 child: Text(
                   items.isEmpty
                       ? 'No catalogue prices are available for this branch yet.'
-                      : items.any((item) => item.listedFor(wear))
+                      : items.any((item) => item.listedFor(activeSegment))
                       ? 'No matching items. Try another search.'
                       : 'No items in this category.',
                   textAlign: TextAlign.center,
@@ -289,13 +318,6 @@ class _PricesScreenState extends State<PricesScreen>
     );
   }
 }
-
-const _priceWears = [
-  ('men', 'Men'),
-  ('women', 'Women'),
-  ('kids', 'Kids'),
-  ('household', 'Household'),
-];
 
 class _BranchPicker extends StatelessWidget {
   final List<Branch> branches;
@@ -371,27 +393,53 @@ class _BranchPicker extends StatelessWidget {
 }
 
 class _PriceWearBar extends StatelessWidget {
+  final List<(String, String)> segments;
   final String selected;
   final ValueChanged<String> onSelect;
-  const _PriceWearBar({required this.selected, required this.onSelect});
+  const _PriceWearBar({
+    required this.segments,
+    required this.selected,
+    required this.onSelect,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (final group in _priceWears)
-          Expanded(
-            child: InkWell(
-              key: Key('price-wear-${group.$1}'),
-              onTap: () => onSelect(group.$1),
-              child: _LinkLabel(
-                label: group.$2,
-                selected: group.$1 == selected,
-                centered: true,
+    if (segments.length <= 4) {
+      return Row(
+        children: [
+          for (final group in segments)
+            Expanded(
+              child: InkWell(
+                key: Key('price-wear-${group.$1}'),
+                onTap: () => onSelect(group.$1),
+                child: _LinkLabel(
+                  label: group.$2,
+                  selected: group.$1 == selected,
+                  centered: true,
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      );
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final group in segments)
+            Padding(
+              padding: const EdgeInsets.only(right: 18),
+              child: InkWell(
+                key: Key('price-wear-${group.$1}'),
+                onTap: () => onSelect(group.$1),
+                child: _LinkLabel(
+                  label: group.$2,
+                  selected: group.$1 == selected,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

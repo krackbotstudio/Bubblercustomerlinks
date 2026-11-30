@@ -142,7 +142,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('School uniform'), findsOneWidget);
     expect(find.text('Saree (cotton)'), findsNothing);
-    await tester.tap(find.byKey(const Key('price-wear-household')));
+    await tester.tap(find.byKey(const Key('price-wear-home-linen')));
     await tester.pumpAndSettle();
     expect(find.text('Towel'), findsOneWidget);
     expect(find.text('School uniform'), findsNothing);
