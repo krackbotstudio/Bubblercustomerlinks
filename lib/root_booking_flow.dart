@@ -1,0 +1,1184 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+
+import 'account_data.dart';
+import 'account_widgets.dart';
+import 'appearance.dart';
+import 'auth.dart';
+import 'brand_api.dart';
+import 'configure_url.dart';
+import 'customer_api.dart';
+import 'location_provider.dart';
+import 'login_screen.dart';
+
+enum _FlowStep {
+  enterPincode,
+  selectBrandBranch,
+  selectSavedAddress,
+  addNewAddress,
+  scheduleService,
+  confirmBooking,
+  completed,
+}
+
+class _FlowButton extends StatelessWidget {
+  final Key? buttonKey;
+  final bool busy;
+  final VoidCallback? onPressed;
+  final Widget child;
+  const _FlowButton({
+    this.buttonKey,
+    this.busy = false,
+    required this.onPressed,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton(
+      key: buttonKey,
+      onPressed: busy ? null : onPressed,
+      child: busy
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: Colors.white,
+              ),
+            )
+          : child,
+    );
+  }
+}
+
+class _ServingBrandOption {
+  final PublicBrandSummary brand;
+  final BrandInfo info;
+  final List<Branch> servingBranches;
+
+  const _ServingBrandOption({
+    required this.brand,
+    required this.info,
+    required this.servingBranches,
+  });
+}
+
+class RootBookingFlow extends StatefulWidget {
+  final http.Client client;
+  final CustomerAuth auth;
+  final AccountApi accounts;
+  final CustomerSession? session;
+  final ValueChanged<CustomerSession> onAuthenticated;
+  final Future<void> Function(
+    PublicBrandSummary selected,
+    BrandInfo info, {
+    int initialTab,
+  }) onOpenBrand;
+  final VoidCallback onBrowseAll;
+
+  const RootBookingFlow({
+    super.key,
+    required this.client,
+    required this.auth,
+    required this.accounts,
+    required this.session,
+    required this.onAuthenticated,
+    required this.onOpenBrand,
+    required this.onBrowseAll,
+  });
+
+  @override
+  State<RootBookingFlow> createState() => _RootBookingFlowState();
+}
+
+class _RootBookingFlowState extends State<RootBookingFlow> {
+  static const _services = <(String id, String apiEnum, String title)>[
+    ('wash_fold', 'WASH_FOLD', 'Wash & Fold'),
+    ('wash_iron', 'WASH_IRON', 'Wash & Iron'),
+    ('dry_cleaning', 'DRY_CLEAN', 'Dry Cleaning'),
+    ('steam_press', 'STEAM_IRON', 'Steam Ironing Only'),
+    ('shoe_cleaning', 'SHOES', 'Shoe Cleaning'),
+    ('home_linen', 'HOME_LINEN', 'Home Linen & Bedding'),
+  ];
+
+  static const _timeSlots = <(String id, String apiWindow, String title)>[
+    ('09_12', '09:00-12:00', '09:00 AM – 12:00 PM'),
+    ('12_15', '12:00-15:00', '12:00 PM – 03:00 PM'),
+    ('15_18', '15:00-18:00', '03:00 PM – 06:00 PM'),
+    ('18_21', '18:00-21:00', '06:00 PM – 09:00 PM'),
+  ];
+
+  _FlowStep step = _FlowStep.enterPincode;
+  bool busy = false;
+  bool locating = false;
+  bool showLogin = false;
+  bool termsAccepted = false;
+  String? error;
+
+  final pincodeController = TextEditingController();
+  final nameController = TextEditingController();
+  final houseController = TextEditingController();
+  final streetController = TextEditingController();
+  final cityController = TextEditingController();
+  final mapsController = TextEditingController();
+
+  final _pincodeFormKey = GlobalKey<FormState>();
+  final _addressFormKey = GlobalKey<FormState>();
+
+  List<_ServingBrandOption> servingBrands = [];
+  _ServingBrandOption? selectedBrand;
+  Branch? selectedBranch;
+
+  List<SavedAddress> savedAddresses = [];
+  String selectedAddressId = 'new';
+
+  String selectedServiceId = 'wash_fold';
+  String selectedPickupDateId = 'today';
+  String selectedTimeSlotId = '09_12';
+  String createdOrderId = '';
+
+  CustomerSession? _activeSession;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeSession = widget.session;
+    final name = _activeSession?.customer.name?.trim();
+    if (name != null && name.isNotEmpty) {
+      nameController.text = name;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant RootBookingFlow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.session != oldWidget.session && widget.session != null) {
+      _activeSession = widget.session;
+      final name = _activeSession?.customer.name?.trim();
+      if (name != null && name.isNotEmpty && nameController.text.isEmpty) {
+        nameController.text = name;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    pincodeController.dispose();
+    nameController.dispose();
+    houseController.dispose();
+    streetController.dispose();
+    cityController.dispose();
+    mapsController.dispose();
+    super.dispose();
+  }
+
+  String get _pincode => pincodeController.text.trim();
+
+  Future<void> _detectPincodeViaGps() async {
+    if (locating || busy) return;
+    setState(() {
+      locating = true;
+      error = null;
+    });
+    try {
+      final result = await fetchCurrentLocation();
+      if (!mounted) return;
+      setState(() {
+        if (result.pincode != null && result.pincode!.isNotEmpty) {
+          pincodeController.text = result.pincode!;
+        }
+        if (result.streetArea != null && result.streetArea!.isNotEmpty) {
+          streetController.text = result.streetArea!;
+        }
+        if (result.city != null && result.city!.isNotEmpty) {
+          cityController.text = result.city!;
+        }
+        mapsController.text = result.googleMapsUrl;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() => error = failureMessage(e));
+      }
+    } finally {
+      if (mounted) setState(() => locating = false);
+    }
+  }
+
+  Future<void> _checkPincode() async {
+    if (!(_pincodeFormKey.currentState?.validate() ?? false) || busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+      servingBrands = [];
+      selectedBrand = null;
+      selectedBranch = null;
+    });
+    try {
+      final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
+      final branchUri = Uri.parse(
+        '$base/serviceability/branches?pincode=${Uri.encodeQueryComponent(_pincode)}',
+      );
+      final brandApi = BrandApi(widget.client);
+      final results = await Future.wait([
+        widget.client.get(branchUri).timeout(const Duration(seconds: 15)),
+        brandApi.loadAllBrands(),
+      ]);
+
+      final branchResp = results[0] as http.Response;
+      if (branchResp.statusCode != 200) {
+        throw const ApiException('Unable to check serviceability right now.');
+      }
+      final branchJson = jsonDecode(branchResp.body);
+      final rawBranches = branchJson is Map ? branchJson['branches'] : null;
+      final servingIds = <String>{};
+      if (rawBranches is List) {
+        for (final item in rawBranches) {
+          if (item is Map && item['id'] is String) {
+            servingIds.add(item['id'] as String);
+          }
+        }
+      }
+
+      if (servingIds.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          servingBrands = [];
+          step = _FlowStep.selectBrandBranch;
+          busy = false;
+        });
+        return;
+      }
+
+      final allBrands = results[1] as List<PublicBrandSummary>;
+      final brandInfos = await Future.wait(
+        allBrands.map((b) async {
+          try {
+            final info = await brandApi.loadForSlug(b.code);
+            final matching = info.branches
+                .where((br) => servingIds.contains(br.id))
+                .toList();
+            if (matching.isEmpty) return null;
+            return _ServingBrandOption(
+              brand: b,
+              info: info,
+              servingBranches: matching,
+            );
+          } catch (_) {
+            return null;
+          }
+        }),
+      );
+
+      final matched = brandInfos.whereType<_ServingBrandOption>().toList()
+        ..sort((a, b) => a.brand.name.compareTo(b.brand.name));
+
+      if (!mounted) return;
+      setState(() {
+        servingBrands = matched;
+        if (matched.isNotEmpty) {
+          _applyBrandSelection(matched.first);
+        }
+        step = _FlowStep.selectBrandBranch;
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = failureMessage(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  void _applyBrandSelection(_ServingBrandOption option) {
+    selectedBrand = option;
+    selectedBranch = option.servingBranches.first;
+    AppConfig.setBrand(
+      slug: option.brand.code,
+      code: option.brand.code,
+      id: option.brand.id,
+      name: option.info.name,
+      logoUrl: option.info.displayLogo,
+      primaryColor: option.brand.primaryColor,
+      secondaryColor: option.brand.secondaryColor,
+    );
+    BrandColors.setDynamicColors(
+      option.brand.primaryColor,
+      option.brand.secondaryColor,
+    );
+    updateBrowserBranding(option.info.name, option.info.displayLogo);
+  }
+
+  Future<void> _continueToAddress() async {
+    if (selectedBrand == null || selectedBranch == null || busy) return;
+    _applyBrandSelection(selectedBrand!);
+    if (_activeSession == null) {
+      setState(() {
+        showLogin = true;
+        error = null;
+      });
+      return;
+    }
+    await _loadAddressesForCustomer();
+  }
+
+  Future<void> _loadAddressesForCustomer() async {
+    final s = _activeSession;
+    if (s == null) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final list = await widget.accounts.addresses(s.token, s.customer.id);
+      if (!mounted) return;
+      final matching = list
+          .where((a) => a.text('pincode').trim() == _pincode)
+          .toList();
+      final usable = matching.isNotEmpty ? matching : list;
+      setState(() {
+        savedAddresses = usable;
+        if (usable.isNotEmpty) {
+          selectedAddressId = usable.first.id;
+          step = _FlowStep.selectSavedAddress;
+        } else {
+          selectedAddressId = 'new';
+          step = _FlowStep.addNewAddress;
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          savedAddresses = [];
+          selectedAddressId = 'new';
+          step = _FlowStep.addNewAddress;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  void _confirmAddressSelection() {
+    if (selectedAddressId == 'new') {
+      setState(() {
+        error = null;
+        step = _FlowStep.addNewAddress;
+      });
+      return;
+    }
+    final chosen = savedAddresses.firstWhere(
+      (a) => a.id == selectedAddressId,
+      orElse: () => savedAddresses.first,
+    );
+    if (nameController.text.trim().isEmpty) {
+      nameController.text =
+          _activeSession?.customer.name?.trim().isNotEmpty == true
+              ? _activeSession!.customer.name!.trim()
+              : 'Customer';
+    }
+    houseController.text = chosen.text('houseNo');
+    streetController.text =
+        chosen.text('streetArea').isNotEmpty
+            ? chosen.text('streetArea')
+            : chosen.text('addressLine');
+    cityController.text = chosen.text('city');
+    mapsController.text = chosen.text('googleMapUrl');
+    setState(() {
+      error = null;
+      step = _FlowStep.scheduleService;
+    });
+  }
+
+  void _saveNewAddressToState() {
+    if (!(_addressFormKey.currentState?.validate() ?? false)) return;
+    setState(() {
+      selectedAddressId = 'new';
+      error = null;
+      step = _FlowStep.scheduleService;
+    });
+  }
+
+  String _pickupDateIso(String id) {
+    final now = DateTime.now();
+    final offset = switch (id) {
+      'tomorrow' => 1,
+      'day_after' => 2,
+      _ => 0,
+    };
+    final target = DateTime(now.year, now.month, now.day).add(
+      Duration(days: offset),
+    );
+    return '${target.year}-${target.month.toString().padLeft(2, '0')}-${target.day.toString().padLeft(2, '0')}';
+  }
+
+  String _pickupDateLabel(String id) => switch (id) {
+    'tomorrow' => 'Tomorrow (${_pickupDateIso(id)})',
+    'day_after' => 'Day After Tomorrow (${_pickupDateIso(id)})',
+    _ => 'Today (${_pickupDateIso(id)})',
+  };
+
+  Future<void> _placeOrder() async {
+    if (!termsAccepted || busy) {
+      setState(() => error = 'Please agree to terms & conditions.');
+      return;
+    }
+    final s = _activeSession;
+    if (s == null || selectedBrand == null || selectedBranch == null) return;
+    _applyBrandSelection(selectedBrand!);
+
+    setState(() {
+      busy = true;
+      error = null;
+    });
+
+    try {
+      var addrId = selectedAddressId;
+      if (addrId == 'new') {
+        final house = houseController.text.trim();
+        final street = streetController.text.trim();
+        final city = cityController.text.trim();
+        final line = [house, street, city, _pincode]
+            .where((p) => p.isNotEmpty)
+            .join(', ');
+        await widget.accounts.saveAddress(s.token, {
+          'label': 'Home',
+          'addressLine': line,
+          'houseNo': house,
+          'streetArea': street,
+          'city': city,
+          'pincode': _pincode,
+          if (mapsController.text.trim().isNotEmpty)
+            'googleMapUrl': mapsController.text.trim(),
+        });
+        final refreshed = await widget.accounts.addresses(
+          s.token,
+          s.customer.id,
+        );
+        addrId = refreshed.isNotEmpty ? refreshed.first.id : '';
+        if (addrId.isEmpty) {
+          throw const ApiException('Address could not be saved.');
+        }
+        final enteredName = nameController.text.trim();
+        if (enteredName.isNotEmpty &&
+            (s.customer.name == null || s.customer.name!.trim().isEmpty)) {
+          try {
+            await widget.accounts.updateProfile(
+              s.token,
+              enteredName,
+              s.customer.email ?? '',
+            );
+          } catch (_) {}
+        }
+      }
+
+      final svc = _services.firstWhere((e) => e.$1 == selectedServiceId);
+      final slot = _timeSlots.firstWhere((e) => e.$1 == selectedTimeSlotId);
+      final id = await widget.accounts.createOrder(
+        s.token,
+        addressId: addrId,
+        pickupDate: _pickupDateIso(selectedPickupDateId),
+        timeWindow: slot.$2,
+        selectedServices: [svc.$2],
+        branchId: selectedBranch!.id,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        createdOrderId = id;
+        step = _FlowStep.completed;
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = failureMessage(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  void _goBack() {
+    setState(() {
+      error = null;
+      switch (step) {
+        case _FlowStep.selectBrandBranch:
+          step = _FlowStep.enterPincode;
+        case _FlowStep.selectSavedAddress:
+          step = _FlowStep.selectBrandBranch;
+        case _FlowStep.addNewAddress:
+          step = savedAddresses.isNotEmpty
+              ? _FlowStep.selectSavedAddress
+              : _FlowStep.selectBrandBranch;
+        case _FlowStep.scheduleService:
+          step = selectedAddressId == 'new'
+              ? _FlowStep.addNewAddress
+              : _FlowStep.selectSavedAddress;
+        case _FlowStep.confirmBooking:
+          step = _FlowStep.scheduleService;
+        case _FlowStep.enterPincode:
+        case _FlowStep.completed:
+          break;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (showLogin && selectedBrand != null) {
+      return LoginScreen(
+        auth: widget.auth,
+        brand: selectedBrand!.info,
+        onAuthenticated: (s) async {
+          _activeSession = s;
+          widget.onAuthenticated(s);
+          if (!mounted) return;
+          setState(() => showLogin = false);
+          final name = s.customer.name?.trim();
+          if (name != null && name.isNotEmpty && nameController.text.isEmpty) {
+            nameController.text = name;
+          }
+          await _loadAddressesForCustomer();
+        },
+        onSkip: () {
+          setState(() => showLogin = false);
+        },
+      );
+    }
+
+    final stepTitle = switch (step) {
+      _FlowStep.enterPincode => 'Check Service Area',
+      _FlowStep.selectBrandBranch => 'Select Brand & Branch',
+      _FlowStep.selectSavedAddress => 'Saved Addresses',
+      _FlowStep.addNewAddress => 'New Pickup Address',
+      _FlowStep.scheduleService => 'Service & Schedule',
+      _FlowStep.confirmBooking => 'Confirm Booking',
+      _FlowStep.completed => 'Booking Confirmed',
+    };
+
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: pageBackdrop(false),
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                children: [
+                  Row(
+                    children: [
+                      if (step != _FlowStep.enterPincode &&
+                          step != _FlowStep.completed) ...[
+                        NeuIconButton(
+                          icon: Icons.arrow_back_rounded,
+                          tooltip: 'Back',
+                          onPressed: busy ? null : _goBack,
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: BrandMark(
+                          url: selectedBrand?.info.displayLogo,
+                          name: selectedBrand?.info.name ?? 'Bubbler',
+                          size: 36,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              stepTitle,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineSmall
+                                  ?.copyWith(fontSize: 20),
+                            ),
+                            Text(
+                              selectedBrand?.info.name ?? 'bubblercustomer',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: mutedText(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  if (error != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      margin: const EdgeInsets.only(bottom: 14),
+                      decoration: BoxDecoration(
+                        color: BrandColors.danger.withValues(alpha: .08),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: BrandColors.danger.withValues(alpha: .25),
+                        ),
+                      ),
+                      child: Text(
+                        error!,
+                        style: const TextStyle(
+                          color: BrandColors.danger,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                  switch (step) {
+                    _FlowStep.enterPincode => _buildEnterPincode(context),
+                    _FlowStep.selectBrandBranch => _buildSelectBrandBranch(context),
+                    _FlowStep.selectSavedAddress => _buildSavedAddress(context),
+                    _FlowStep.addNewAddress => _buildAddNewAddress(context),
+                    _FlowStep.scheduleService => _buildScheduleService(context),
+                    _FlowStep.confirmBooking => _buildConfirmBooking(context),
+                    _FlowStep.completed => _buildCompleted(context),
+                  },
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEnterPincode(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: neuRaised(false, radius: 24, depth: 6),
+      child: Form(
+        key: _pincodeFormKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Where do you need pickup?',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Enter your 6-digit postal pincode to see available brands and service branches in your area.',
+              style: TextStyle(fontSize: 14, color: mutedText(context)),
+            ),
+            const SizedBox(height: 18),
+            NeuField(
+              child: TextFormField(
+                key: const Key('flow-pincode'),
+                controller: pincodeController,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: neuBareField.copyWith(
+                  labelText: 'Pincode (6 digits)',
+                  hintText: 'E.g. 500003, 500068, 500010',
+                  counterText: '',
+                ),
+                validator: (value) {
+                  final pin = value?.trim() ?? '';
+                  return RegExp(r'^[1-9]\d{5}$').hasMatch(pin)
+                      ? null
+                      : 'Enter a valid 6-digit pincode.';
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: locating || busy ? null : _detectPincodeViaGps,
+                icon: locating
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location_rounded, size: 16),
+                label: Text(
+                  locating ? 'Detecting location...' : 'Use Current Location',
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            _FlowButton(
+              buttonKey: const Key('flow-check-pincode'),
+              busy: busy,
+              onPressed: _checkPincode,
+              child: const Text('Check Brands & Branches'),
+            ),
+            const SizedBox(height: 14),
+            TextButton(
+              key: const Key('flow-browse-all'),
+              onPressed: busy ? null : widget.onBrowseAll,
+              child: const Text('Browse all laundries instead'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSelectBrandBranch(BuildContext context) {
+    if (servingBrands.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: neuRaised(false, radius: 24, depth: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'No laundries found for $_pincode',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Try another pincode or browse all available laundries.',
+              style: TextStyle(fontSize: 14, color: mutedText(context)),
+            ),
+            const SizedBox(height: 18),
+            _FlowButton(
+              onPressed: _goBack,
+              child: const Text('Try Another Pincode'),
+            ),
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: widget.onBrowseAll,
+              child: const Text('Browse all laundries'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final branches = selectedBrand?.servingBranches ?? const <Branch>[];
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: neuRaised(false, radius: 24, depth: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Serving Brands & Branches',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Select your preferred brand and serving branch for $_pincode:',
+            style: TextStyle(fontSize: 14, color: mutedText(context)),
+          ),
+          const SizedBox(height: 18),
+          NeuField(
+            child: DropdownButtonFormField<String>(
+              key: const Key('flow-brand-dropdown'),
+              initialValue: selectedBrand?.brand.id,
+              isExpanded: true,
+              decoration: neuBareField.copyWith(labelText: 'Select Brand'),
+              items: servingBrands
+                  .map(
+                    (opt) => DropdownMenuItem(
+                      value: opt.brand.id,
+                      child: Text(opt.info.name, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (id) {
+                if (id == null) return;
+                final next = servingBrands.firstWhere((e) => e.brand.id == id);
+                setState(() => _applyBrandSelection(next));
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+          NeuField(
+            child: DropdownButtonFormField<String>(
+              key: const Key('flow-branch-dropdown'),
+              initialValue: selectedBranch?.id,
+              isExpanded: true,
+              decoration: neuBareField.copyWith(labelText: 'Serving Branch'),
+              items: branches
+                  .map(
+                    (b) => DropdownMenuItem(
+                      value: b.id,
+                      child: Text(b.name, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (id) {
+                if (id == null) return;
+                setState(() {
+                  selectedBranch = branches.firstWhere((b) => b.id == id);
+                });
+              },
+            ),
+          ),
+          const SizedBox(height: 20),
+          _FlowButton(
+            buttonKey: const Key('flow-continue-address'),
+            busy: busy,
+            onPressed: _continueToAddress,
+            child: const Text('Continue to Address'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSavedAddress(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: neuRaised(false, radius: 24, depth: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Pickup Address', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 6),
+          Text(
+            "Select one of your saved addresses, or choose '+ Add New Address':",
+            style: TextStyle(fontSize: 14, color: mutedText(context)),
+          ),
+          const SizedBox(height: 18),
+          NeuField(
+            child: DropdownButtonFormField<String>(
+              key: const Key('flow-address-dropdown'),
+              initialValue: selectedAddressId,
+              isExpanded: true,
+              decoration: neuBareField.copyWith(labelText: 'Select Address'),
+              items: [
+                for (final addr in savedAddresses)
+                  DropdownMenuItem(
+                    value: addr.id,
+                    child: Text(
+                      addr.text('addressLine').isNotEmpty
+                          ? addr.text('addressLine')
+                          : 'Pincode: ${addr.text('pincode')}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                const DropdownMenuItem(
+                  value: 'new',
+                  child: Text('+ Add New Address'),
+                ),
+              ],
+              onChanged: (val) {
+                if (val != null) setState(() => selectedAddressId = val);
+              },
+            ),
+          ),
+          const SizedBox(height: 20),
+          _FlowButton(
+            buttonKey: const Key('flow-continue-schedule'),
+            onPressed: _confirmAddressSelection,
+            child: const Text('Continue to Schedule'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAddNewAddress(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: neuRaised(false, radius: 24, depth: 6),
+      child: Form(
+        key: _addressFormKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Enter Pickup Address',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'This address will be saved to your profile for future bookings:',
+              style: TextStyle(fontSize: 14, color: mutedText(context)),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: locating ? null : _detectPincodeViaGps,
+              icon: locating
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.my_location_rounded, size: 16),
+              label: Text(
+                locating ? 'Locating...' : 'Use Current Location (GPS)',
+              ),
+            ),
+            const SizedBox(height: 14),
+            _requiredField('flow-name', 'Full Name', nameController),
+            _requiredField(
+              'flow-house',
+              'House / Flat / Unit No.',
+              houseController,
+            ),
+            _requiredField(
+              'flow-street',
+              'Street & Area / Colony',
+              streetController,
+            ),
+            _requiredField('flow-city', 'City', cityController),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: NeuField(
+                child: TextFormField(
+                  key: const Key('flow-maps'),
+                  controller: mapsController,
+                  decoration: neuBareField.copyWith(
+                    labelText: 'Landmark / Google Maps link (optional)',
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            _FlowButton(
+              buttonKey: const Key('flow-save-address'),
+              onPressed: _saveNewAddressToState,
+              child: const Text('Save & Continue to Schedule'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _requiredField(
+    String keyName,
+    String label,
+    TextEditingController controller,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: NeuField(
+        child: TextFormField(
+          key: Key(keyName),
+          controller: controller,
+          decoration: neuBareField.copyWith(labelText: label),
+          validator: (v) =>
+              (v?.trim().isEmpty ?? true) ? 'Enter $label.' : null,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScheduleService(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: neuRaised(false, radius: 24, depth: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Service & Schedule',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+          NeuField(
+            child: DropdownButtonFormField<String>(
+              key: const Key('flow-service-dropdown'),
+              initialValue: selectedServiceId,
+              isExpanded: true,
+              decoration: neuBareField.copyWith(labelText: 'Required Service'),
+              items: _services
+                  .map((s) => DropdownMenuItem(value: s.$1, child: Text(s.$3)))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => selectedServiceId = v);
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+          NeuField(
+            child: DropdownButtonFormField<String>(
+              key: const Key('flow-date-dropdown'),
+              initialValue: selectedPickupDateId,
+              isExpanded: true,
+              decoration: neuBareField.copyWith(labelText: 'Pickup Date'),
+              items: const [
+                DropdownMenuItem(
+                  value: 'today',
+                  child: Text('Today (Earliest Available)'),
+                ),
+                DropdownMenuItem(value: 'tomorrow', child: Text('Tomorrow')),
+                DropdownMenuItem(
+                  value: 'day_after',
+                  child: Text('Day After Tomorrow'),
+                ),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => selectedPickupDateId = v);
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+          NeuField(
+            child: DropdownButtonFormField<String>(
+              key: const Key('flow-slot-dropdown'),
+              initialValue: selectedTimeSlotId,
+              isExpanded: true,
+              decoration: neuBareField.copyWith(labelText: 'Time Window'),
+              items: _timeSlots
+                  .map((s) => DropdownMenuItem(value: s.$1, child: Text(s.$3)))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => selectedTimeSlotId = v);
+              },
+            ),
+          ),
+          const SizedBox(height: 20),
+          _FlowButton(
+            buttonKey: const Key('flow-review-booking'),
+            onPressed: () => setState(() {
+              error = null;
+              step = _FlowStep.confirmBooking;
+            }),
+            child: const Text('Review Booking'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConfirmBooking(BuildContext context) {
+    final svc = _services.firstWhere((e) => e.$1 == selectedServiceId);
+    final slot = _timeSlots.firstWhere((e) => e.$1 == selectedTimeSlotId);
+    final customerName = nameController.text.trim().isNotEmpty
+        ? nameController.text.trim()
+        : (_activeSession?.customer.name?.trim() ?? 'Customer');
+    final areaText = [
+      houseController.text.trim(),
+      streetController.text.trim(),
+      cityController.text.trim(),
+    ].where((p) => p.isNotEmpty).join(', ');
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: neuRaised(false, radius: 24, depth: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Order Overview', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 14),
+          _overviewRow('Brand & Branch', '${selectedBrand?.info.name ?? ''} — ${selectedBranch?.name ?? ''}'),
+          _overviewRow('Customer Details', customerName),
+          _overviewRow(
+            'Pickup Area & Pincode',
+            areaText.isNotEmpty ? '$areaText ($_pincode)' : _pincode,
+          ),
+          _overviewRow('Selected Service', svc.$3),
+          _overviewRow(
+            'Pickup Schedule',
+            '${_pickupDateLabel(selectedPickupDateId)}\n${slot.$3}',
+          ),
+          const SizedBox(height: 10),
+          CheckboxListTile(
+            key: const Key('flow-terms-checkbox'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: termsAccepted,
+            onChanged: (v) => setState(() => termsAccepted = v ?? false),
+            title: const Text(
+              'I agree to terms & conditions',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(height: 14),
+          _FlowButton(
+            buttonKey: const Key('flow-confirm-order'),
+            busy: busy,
+            onPressed: _placeOrder,
+            child: const Text('Confirm & Place Order'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _overviewRow(String heading, String body) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            heading,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: mutedText(context),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            body,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompleted(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: neuRaised(false, radius: 24, depth: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Icon(
+            Icons.check_circle_rounded,
+            size: 56,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Pickup Scheduled!',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            createdOrderId.isNotEmpty
+                ? 'Your booking ($createdOrderId) with ${selectedBrand?.info.name ?? ''} has been placed.'
+                : 'Your booking with ${selectedBrand?.info.name ?? ''} has been placed.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: mutedText(context)),
+          ),
+          const SizedBox(height: 20),
+          _FlowButton(
+            onPressed: () {
+              if (selectedBrand != null) {
+                widget.onOpenBrand(
+                  selectedBrand!.brand,
+                  selectedBrand!.info,
+                  initialTab: 2,
+                );
+              }
+            },
+            child: const Text('View My Orders'),
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: () {
+              if (selectedBrand != null) {
+                widget.onOpenBrand(
+                  selectedBrand!.brand,
+                  selectedBrand!.info,
+                  initialTab: 0,
+                );
+              }
+            },
+            child: const Text('Go to Home'),
+          ),
+        ],
+      ),
+    );
+  }
+}

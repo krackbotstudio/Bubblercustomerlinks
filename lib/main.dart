@@ -19,6 +19,7 @@ import 'orders_screen.dart';
 import 'profile_screen.dart';
 import 'configure_url.dart';
 import 'brand_selector_screen.dart';
+import 'root_booking_flow.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -139,6 +140,7 @@ class _CustomerShellState extends State<CustomerShell> {
   int activeOrderCount = 0;
   bool loadingOrders = false;
   late bool showBrandSelector;
+  bool showAllBrandsGrid = false;
 
   static const _tabSlugs = ['home', 'prices', 'orders', 'profile'];
 
@@ -568,6 +570,49 @@ class _CustomerShellState extends State<CustomerShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (showBrandSelector && !showAllBrandsGrid) {
+      return RootBookingFlow(
+        client: client,
+        auth: auth,
+        accounts: accounts,
+        session: session,
+        onAuthenticated: (s) async {
+          await sessionStore.write(s.token);
+          if (!mounted) return;
+          setState(() => session = s);
+          loadAddresses();
+          loadActiveOrders();
+        },
+        onBrowseAll: () => setState(() => showAllBrandsGrid = true),
+        onOpenBrand: (selected, info, {int initialTab = 0}) async {
+          BrandColors.setDynamicColors(
+            selected.primaryColor,
+            selected.secondaryColor,
+          );
+          widget.onBrandColorChanged?.call();
+          updateBrowserBranding(info.name, info.displayLogo);
+          updateBrowserUrl('/${selected.code}/${_tabSlugs[initialTab.clamp(0, 3)]}');
+          setState(() {
+            showBrandSelector = false;
+            showAllBrandsGrid = false;
+            brand = info;
+            tab = initialTab;
+            login = false;
+            loading = false;
+            failed = false;
+          });
+          if (session != null) {
+            loadAddresses();
+            loadActiveOrders();
+          }
+          try {
+            final result = await BrandApi(client).loadBanners();
+            if (mounted) setState(() => banners = result);
+          } catch (_) {}
+        },
+      );
+    }
+
     if (showBrandSelector) {
       return BrandSelectorScreen(
         loadBrands: () => BrandApi(client).loadAllBrands(),
