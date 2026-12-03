@@ -710,12 +710,6 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
               onPressed: _checkPincode,
               child: const Text('Check Brands & Branches'),
             ),
-            const SizedBox(height: 14),
-            TextButton(
-              key: const Key('flow-browse-all'),
-              onPressed: busy ? null : widget.onBrowseAll,
-              child: const Text('Browse all laundries instead'),
-            ),
           ],
         ),
       ),
@@ -736,18 +730,13 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Try another pincode or browse all available laundries.',
+              'Try another pincode to see available laundries.',
               style: TextStyle(fontSize: 14, color: mutedText(context)),
             ),
             const SizedBox(height: 18),
             _FlowButton(
               onPressed: _goBack,
               child: const Text('Try Another Pincode'),
-            ),
-            const SizedBox(height: 10),
-            TextButton(
-              onPressed: widget.onBrowseAll,
-              child: const Text('Browse all laundries'),
             ),
           ],
         ),
