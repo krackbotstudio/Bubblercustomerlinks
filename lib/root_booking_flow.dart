@@ -543,23 +543,27 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   @override
   Widget build(BuildContext context) {
     if (showLogin && selectedBrand != null) {
-      return LoginScreen(
-        auth: widget.auth,
-        brand: selectedBrand!.info,
-        onAuthenticated: (s) async {
-          _activeSession = s;
-          widget.onAuthenticated(s);
-          if (!mounted) return;
-          setState(() => showLogin = false);
-          final name = s.customer.name?.trim();
-          if (name != null && name.isNotEmpty && nameController.text.isEmpty) {
-            nameController.text = name;
-          }
-          await _loadAddressesForCustomer();
-        },
-        onSkip: () {
-          setState(() => showLogin = false);
-        },
+      return Scaffold(
+        body: LoginScreen(
+          auth: widget.auth,
+          brand: selectedBrand!.info,
+          onAuthenticated: (s) async {
+            _activeSession = s;
+            widget.onAuthenticated(s);
+            if (!mounted) return;
+            setState(() => showLogin = false);
+            final name = s.customer.name?.trim();
+            if (name != null &&
+                name.isNotEmpty &&
+                nameController.text.isEmpty) {
+              nameController.text = name;
+            }
+            await _loadAddressesForCustomer();
+          },
+          onSkip: () {
+            setState(() => showLogin = false);
+          },
+        ),
       );
     }
 
