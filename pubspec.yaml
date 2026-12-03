@@ -31,6 +31,7 @@ flutter:
         - asset: assets/fonts/Outfit.ttf
 
   assets:
+    - assets/bubbler-logo.jpg
     - assets/vclean-logo.png
     - assets/vclean-badge-light.png
     - assets/vclean-badge-purple.png

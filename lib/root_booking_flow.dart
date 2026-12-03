@@ -42,12 +42,12 @@ class _FlowButton extends StatelessWidget {
       key: buttonKey,
       onPressed: busy ? null : onPressed,
       child: busy
-          ? const SizedBox(
+          ? SizedBox(
               width: 20,
               height: 20,
               child: CircularProgressIndicator(
                 strokeWidth: 2.2,
-                color: Colors.white,
+                color: BrandColors.primaryTextOnPrimary,
               ),
             )
           : child,
@@ -79,6 +79,7 @@ class RootBookingFlow extends StatefulWidget {
     int initialTab,
   }) onOpenBrand;
   final VoidCallback onBrowseAll;
+  final VoidCallback? onBrandColorChanged;
 
   const RootBookingFlow({
     super.key,
@@ -89,6 +90,7 @@ class RootBookingFlow extends StatefulWidget {
     required this.onAuthenticated,
     required this.onOpenBrand,
     required this.onBrowseAll,
+    this.onBrandColorChanged,
   });
 
   @override
@@ -96,6 +98,8 @@ class RootBookingFlow extends StatefulWidget {
 }
 
 class _RootBookingFlowState extends State<RootBookingFlow> {
+  static const _bubblerPrimaryHex = '#FFC20E';
+
   static const _services = <(String id, String apiEnum, String title)>[
     ('wash_fold', 'WASH_FOLD', 'Wash & Fold'),
     ('wash_iron', 'WASH_IRON', 'Wash & Iron'),
@@ -151,6 +155,12 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     if (name != null && name.isNotEmpty) {
       nameController.text = name;
     }
+    BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && selectedBrand == null) {
+        widget.onBrandColorChanged?.call();
+      }
+    });
   }
 
   @override
@@ -308,6 +318,9 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       option.brand.secondaryColor,
     );
     updateBrowserBranding(option.info.name, option.info.displayLogo);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onBrandColorChanged?.call();
+    });
   }
 
   Future<void> _continueToAddress() async {
@@ -502,6 +515,9 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       switch (step) {
         case _FlowStep.selectBrandBranch:
           step = _FlowStep.enterPincode;
+          selectedBrand = null;
+          selectedBranch = null;
+          BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
         case _FlowStep.selectSavedAddress:
           step = _FlowStep.selectBrandBranch;
         case _FlowStep.addNewAddress:
@@ -519,6 +535,9 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           break;
       }
     });
+    if (step == _FlowStep.enterPincode) {
+      widget.onBrandColorChanged?.call();
+    }
   }
 
   @override
@@ -554,8 +573,10 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       _FlowStep.completed => 'Booking Confirmed',
     };
 
-    return Scaffold(
-      body: DecoratedBox(
+    return Theme(
+      data: customerTheme(false),
+      child: Scaffold(
+        body: DecoratedBox(
         decoration: pageBackdrop(false),
         child: SafeArea(
           child: Center(
@@ -578,7 +599,8 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(10),
                         child: BrandMark(
-                          url: selectedBrand?.info.displayLogo,
+                          url: selectedBrand?.info.displayLogo ??
+                              'assets/bubbler-logo.jpg',
                           name: selectedBrand?.info.name ?? 'Bubbler',
                           size: 36,
                         ),
@@ -643,6 +665,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

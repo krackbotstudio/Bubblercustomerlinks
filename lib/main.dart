@@ -584,6 +584,7 @@ class _CustomerShellState extends State<CustomerShell> {
           loadActiveOrders();
         },
         onBrowseAll: () => setState(() => showAllBrandsGrid = true),
+        onBrandColorChanged: widget.onBrandColorChanged,
         onOpenBrand: (selected, info, {int initialTab = 0}) async {
           BrandColors.setDynamicColors(
             selected.primaryColor,
