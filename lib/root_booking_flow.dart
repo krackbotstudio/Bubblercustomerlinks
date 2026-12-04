@@ -9,10 +9,12 @@ import 'account_widgets.dart';
 import 'appearance.dart';
 import 'auth.dart';
 import 'brand_api.dart';
+import 'catalog.dart';
 import 'configure_url.dart';
 import 'customer_api.dart';
 import 'location_provider.dart';
 import 'login_screen.dart';
+import 'prices_screen.dart';
 
 enum _FlowStep {
   enterPincode,
@@ -137,6 +139,13 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   _ServingBrandOption? selectedBrand;
   Branch? selectedBranch;
 
+  bool loadingItems = false;
+  String? detectedLocationLabel;
+  String _lastPreviewPincode = '';
+  _ServingBrandOption? previewBrand;
+  Branch? previewBranch;
+  List<CatalogItem> commonItems = [];
+
   List<SavedAddress> savedAddresses = [];
   String selectedAddressId = 'new';
 
@@ -157,8 +166,12 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     }
     BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && selectedBrand == null) {
+      if (!mounted) return;
+      if (selectedBrand == null) {
         widget.onBrandColorChanged?.call();
+      }
+      if (step == _FlowStep.enterPincode && _pincode.isEmpty) {
+        _detectPincodeViaGps(silent: true);
       }
     });
   }
@@ -188,15 +201,50 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
 
   String get _pincode => pincodeController.text.trim();
 
-  Future<void> _detectPincodeViaGps() async {
+  static const _commonItemKeywords = <String>[
+    'shirt',
+    't-shirt',
+    'tshirt',
+    'trouser',
+    'pant',
+    'jeans',
+    'kurta',
+    'saree',
+    'bed sheet',
+    'bedsheet',
+    'towel',
+    'dress',
+    'jacket',
+    'blazer',
+    'suit',
+    'pillow',
+    'curtain',
+    'blanket',
+    'dupatta',
+    'salwar',
+  ];
+
+  int _commonItemRank(CatalogItem item) {
+    final lower = item.name.toLowerCase();
+    for (var i = 0; i < _commonItemKeywords.length; i++) {
+      if (lower.contains(_commonItemKeywords[i])) return i;
+    }
+    return _commonItemKeywords.length + 1;
+  }
+
+  Future<void> _detectPincodeViaGps({bool silent = false}) async {
     if (locating || busy) return;
     setState(() {
       locating = true;
-      error = null;
+      if (!silent) error = null;
     });
     try {
       final result = await fetchCurrentLocation();
       if (!mounted) return;
+      final areaParts = [
+        result.streetArea?.trim() ?? '',
+        result.city?.trim() ?? '',
+      ].where((s) => s.isNotEmpty).toList();
       setState(() {
         if (result.pincode != null && result.pincode!.isNotEmpty) {
           pincodeController.text = result.pincode!;
@@ -207,14 +255,167 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         if (result.city != null && result.city!.isNotEmpty) {
           cityController.text = result.city!;
         }
+        if (areaParts.isNotEmpty) {
+          detectedLocationLabel = areaParts.join(', ');
+        }
         mapsController.text = result.googleMapsUrl;
       });
+      final pin = result.pincode?.trim() ?? '';
+      if (RegExp(r'^[1-9]\d{5}$').hasMatch(pin)) {
+        await _loadAreaCommonItems(pin);
+      }
     } catch (e) {
-      if (mounted) {
+      if (mounted && !silent) {
         setState(() => error = failureMessage(e));
       }
     } finally {
       if (mounted) setState(() => locating = false);
+    }
+  }
+
+  Future<List<_ServingBrandOption>> _fetchServingBrandsForPincode(
+    String pin,
+  ) async {
+    final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
+    final branchUri = Uri.parse(
+      '$base/serviceability/branches?pincode=${Uri.encodeQueryComponent(pin)}',
+    );
+    final brandApi = BrandApi(widget.client);
+    final results = await Future.wait([
+      widget.client.get(branchUri).timeout(const Duration(seconds: 15)),
+      brandApi.loadAllBrands(),
+    ]);
+
+    final branchResp = results[0] as http.Response;
+    if (branchResp.statusCode != 200) {
+      throw const ApiException('Unable to check serviceability right now.');
+    }
+    final branchJson = jsonDecode(branchResp.body);
+    final rawBranches = branchJson is Map ? branchJson['branches'] : null;
+    final servingIds = <String>{};
+    if (rawBranches is List) {
+      for (final item in rawBranches) {
+        if (item is Map && item['id'] is String) {
+          servingIds.add(item['id'] as String);
+        }
+      }
+    }
+    if (servingIds.isEmpty) return const <_ServingBrandOption>[];
+
+    final allBrands = results[1] as List<PublicBrandSummary>;
+    final brandInfos = await Future.wait(
+      allBrands.map((b) async {
+        try {
+          final info = await brandApi.loadForSlug(b.code);
+          final matching = info.branches
+              .where((br) => servingIds.contains(br.id))
+              .toList();
+          if (matching.isEmpty) return null;
+          return _ServingBrandOption(
+            brand: b,
+            info: info,
+            servingBranches: matching,
+          );
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
+
+    return brandInfos.whereType<_ServingBrandOption>().toList()
+      ..sort((a, b) => a.brand.name.compareTo(b.brand.name));
+  }
+
+  Future<void> _loadAreaCommonItems(String pin) async {
+    if (!RegExp(r'^[1-9]\d{5}$').hasMatch(pin)) return;
+    _lastPreviewPincode = pin;
+    setState(() {
+      loadingItems = true;
+    });
+    try {
+      final matched = await _fetchServingBrandsForPincode(pin);
+      if (!mounted || _lastPreviewPincode != pin) return;
+      if (matched.isEmpty) {
+        setState(() {
+          previewBrand = null;
+          previewBranch = null;
+          commonItems = [];
+          loadingItems = false;
+        });
+        return;
+      }
+      final firstBrand = matched.first;
+      final firstBranch = firstBrand.servingBranches.first;
+      await _loadBranchCommonItems(firstBrand, firstBranch, forPincode: pin);
+    } catch (_) {
+      if (mounted && _lastPreviewPincode == pin) {
+        setState(() => loadingItems = false);
+      }
+    }
+  }
+
+  Future<void> _loadBranchCommonItems(
+    _ServingBrandOption brand,
+    Branch branch, {
+    String? forPincode,
+  }) async {
+    setState(() {
+      loadingItems = true;
+      previewBrand = brand;
+      previewBranch = branch;
+    });
+    try {
+      final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
+      final uri = Uri.parse('$base/items/price-list').replace(
+        queryParameters: {'branchId': branch.id},
+      );
+      final resp = await widget.client
+          .get(
+            uri,
+            headers: {
+              'X-Brand-Code': brand.brand.code,
+              'x-portal-slug': brand.brand.code,
+              'X-Brand-Id': brand.brand.id,
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      if (forPincode != null && _lastPreviewPincode != forPincode) return;
+      if (resp.statusCode != 200) {
+        setState(() {
+          commonItems = [];
+          loadingItems = false;
+        });
+        return;
+      }
+      final decoded = jsonDecode(resp.body);
+      if (decoded is! List) {
+        setState(() {
+          commonItems = [];
+          loadingItems = false;
+        });
+        return;
+      }
+      final parsed = decoded
+          .map(CatalogItem.parse)
+          .where((item) => item.prices.isNotEmpty)
+          .toList()
+        ..sort((a, b) {
+          final rankCmp = _commonItemRank(a).compareTo(_commonItemRank(b));
+          if (rankCmp != 0) return rankCmp;
+          return a.name.compareTo(b.name);
+        });
+      setState(() {
+        commonItems = parsed.take(8).toList();
+        loadingItems = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          commonItems = [];
+          loadingItems = false;
+        });
+      }
     }
   }
 
@@ -228,63 +429,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       selectedBranch = null;
     });
     try {
-      final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
-      final branchUri = Uri.parse(
-        '$base/serviceability/branches?pincode=${Uri.encodeQueryComponent(_pincode)}',
-      );
-      final brandApi = BrandApi(widget.client);
-      final results = await Future.wait([
-        widget.client.get(branchUri).timeout(const Duration(seconds: 15)),
-        brandApi.loadAllBrands(),
-      ]);
-
-      final branchResp = results[0] as http.Response;
-      if (branchResp.statusCode != 200) {
-        throw const ApiException('Unable to check serviceability right now.');
-      }
-      final branchJson = jsonDecode(branchResp.body);
-      final rawBranches = branchJson is Map ? branchJson['branches'] : null;
-      final servingIds = <String>{};
-      if (rawBranches is List) {
-        for (final item in rawBranches) {
-          if (item is Map && item['id'] is String) {
-            servingIds.add(item['id'] as String);
-          }
-        }
-      }
-
-      if (servingIds.isEmpty) {
-        if (!mounted) return;
-        setState(() {
-          servingBrands = [];
-          step = _FlowStep.selectBrandBranch;
-          busy = false;
-        });
-        return;
-      }
-
-      final allBrands = results[1] as List<PublicBrandSummary>;
-      final brandInfos = await Future.wait(
-        allBrands.map((b) async {
-          try {
-            final info = await brandApi.loadForSlug(b.code);
-            final matching = info.branches
-                .where((br) => servingIds.contains(br.id))
-                .toList();
-            if (matching.isEmpty) return null;
-            return _ServingBrandOption(
-              brand: b,
-              info: info,
-              servingBranches: matching,
-            );
-          } catch (_) {
-            return null;
-          }
-        }),
-      );
-
-      final matched = brandInfos.whereType<_ServingBrandOption>().toList()
-        ..sort((a, b) => a.brand.name.compareTo(b.brand.name));
+      final matched = await _fetchServingBrandsForPincode(_pincode);
 
       if (!mounted) return;
       setState(() {
@@ -294,6 +439,12 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         }
         step = _FlowStep.selectBrandBranch;
       });
+      if (matched.isNotEmpty) {
+        await _loadBranchCommonItems(
+          matched.first,
+          matched.first.servingBranches.first,
+        );
+      }
     } catch (e) {
       if (mounted) setState(() => error = failureMessage(e));
     } finally {
@@ -664,6 +815,10 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                     _FlowStep.confirmBooking => _buildConfirmBooking(context),
                     _FlowStep.completed => _buildCompleted(context),
                   },
+                  if (step == _FlowStep.enterPincode ||
+                      (step == _FlowStep.selectBrandBranch &&
+                          servingBrands.isNotEmpty))
+                    _buildCommonItemsSection(context),
                 ],
               ),
             ),
@@ -705,6 +860,13 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                   hintText: 'E.g. 500003, 500068, 500010',
                   counterText: '',
                 ),
+                onChanged: (value) {
+                  final pin = value.trim();
+                  if (RegExp(r'^[1-9]\d{5}$').hasMatch(pin) &&
+                      pin != _lastPreviewPincode) {
+                    _loadAreaCommonItems(pin);
+                  }
+                },
                 validator: (value) {
                   final pin = value?.trim() ?? '';
                   return RegExp(r'^[1-9]\d{5}$').hasMatch(pin)
@@ -713,6 +875,31 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                 },
               ),
             ),
+            if (detectedLocationLabel != null &&
+                detectedLocationLabel!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Icon(
+                    Icons.location_on_outlined,
+                    size: 14,
+                    color: mutedText(context),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      detectedLocationLabel!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: mutedText(context),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerLeft,
@@ -739,6 +926,121 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildCommonItemsSection(BuildContext context) {
+    if (!loadingItems && commonItems.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final activeBrand = selectedBrand ?? previewBrand;
+    final activeBranch = selectedBranch ?? previewBranch;
+    final subtitleParts = <String>[
+      if (activeBrand != null) activeBrand.info.name,
+      if (activeBranch != null) activeBranch.name,
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Common items in this area',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    if (subtitleParts.isNotEmpty)
+                      Text(
+                        subtitleParts.join(' • '),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: mutedText(context),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (loadingItems)
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+          if (commonItems.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: commonItems.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 2.15,
+              ),
+              itemBuilder: (context, index) {
+                final item = commonItems[index];
+                final lowest = item.prices.reduce(
+                  (a, b) => a.paise <= b.paise ? a : b,
+                );
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: neuRaised(false, radius: 16, depth: 3),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 42,
+                        height: 42,
+                        child: CatalogArt(item: item, wear: lowest.segment),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${rupees(lowest.paise)} · ${lowest.service}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: mutedText(context),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -806,6 +1108,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                 if (id == null) return;
                 final next = servingBrands.firstWhere((e) => e.brand.id == id);
                 setState(() => _applyBrandSelection(next));
+                _loadBranchCommonItems(next, next.servingBranches.first);
               },
             ),
           ),
@@ -826,9 +1129,13 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                   .toList(),
               onChanged: (id) {
                 if (id == null) return;
+                final chosen = branches.firstWhere((b) => b.id == id);
                 setState(() {
-                  selectedBranch = branches.firstWhere((b) => b.id == id);
+                  selectedBranch = chosen;
                 });
+                if (selectedBrand != null) {
+                  _loadBranchCommonItems(selectedBrand!, chosen);
+                }
               },
             ),
           ),
