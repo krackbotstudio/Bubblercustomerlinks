@@ -14,6 +14,53 @@ import 'catalog.dart';
 import 'customer_api.dart';
 import 'orders_screen.dart';
 
+class _BrandOnlyCustomerApi extends CustomerApi {
+  _BrandOnlyCustomerApi(super.client);
+
+  @override
+  Future<dynamic> request(
+    String path, {
+    Map<String, String>? query,
+    Map<String, dynamic>? body,
+    String? token,
+    String? method,
+  }) async {
+    final base = baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    final uri = Uri.parse('$base$path').replace(queryParameters: query);
+    final headers = <String, String>{
+      if (AppConfig.brandCode.isNotEmpty) 'X-Brand-Code': AppConfig.brandCode,
+      if (AppConfig.brandId.isNotEmpty) 'X-Brand-Id': AppConfig.brandId,
+      if (token != null) 'Authorization': 'Bearer $token',
+      if (body != null) 'Content-Type': 'application/json',
+    };
+    final verb = method ?? (body == null ? 'GET' : 'POST');
+    final encoded = body == null ? null : jsonEncode(body);
+    final response = await (switch (verb) {
+      'GET' => client.get(uri, headers: headers),
+      'POST' => client.post(uri, headers: headers, body: encoded),
+      'PATCH' => client.patch(uri, headers: headers, body: encoded),
+      'DELETE' => client.delete(uri, headers: headers),
+      _ => throw ArgumentError('Unsupported request method'),
+    }).timeout(const Duration(seconds: 15));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      String message = 'Request failed (${response.statusCode}).';
+      try {
+        final parsed = jsonDecode(response.body);
+        if (parsed is Map && parsed['message'] is String) {
+          message = parsed['message'] as String;
+        } else if (parsed is Map &&
+            parsed['error'] is Map &&
+            parsed['error']['message'] is String) {
+          message = parsed['error']['message'] as String;
+        }
+      } catch (_) {}
+      throw ApiException(message, response.statusCode);
+    }
+    if (response.body.trim().isEmpty) return null;
+    return jsonDecode(response.body);
+  }
+}
+
 class BubblerBrandOrder {
   final PublicBrandSummary brand;
   final BrandInfo info;
@@ -48,7 +95,6 @@ Future<CustomerSession> loginBrandByPhone(
         headers: {
           'Content-Type': 'application/json',
           'X-Brand-Code': brand.code,
-          'x-portal-slug': brand.code,
           'X-Brand-Id': brand.id,
         },
         body: jsonEncode({
@@ -98,7 +144,6 @@ Future<List<BubblerBrandOrder>> fetchAllBrandOrders(
               headers: {
                 'Authorization': 'Bearer ${session.token}',
                 'X-Brand-Code': entry.brand.code,
-                'x-portal-slug': entry.brand.code,
                 'X-Brand-Id': entry.brand.id,
               },
             )
@@ -128,13 +173,18 @@ Future<List<BubblerBrandOrder>> fetchAllBrandOrders(
   );
 
   final all = perBrand.expand((e) => e).toList();
+  DateTime orderDate(CustomerOrder o) {
+    final created = DateTime.tryParse(o.text('createdAt'));
+    if (created != null) return created;
+    final pickup = DateTime.tryParse(o.text('pickupDate'));
+    return pickup ?? DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
   all.sort((a, b) {
     if (a.order.completed != b.order.completed) {
       return a.order.completed ? 1 : -1;
     }
-    final ca = a.order.text('createdAt');
-    final cb = b.order.text('createdAt');
-    return cb.compareTo(ca);
+    return orderDate(b.order).compareTo(orderDate(a.order));
   });
   return all;
 }
@@ -144,7 +194,7 @@ class BubblerAllOrdersPage extends StatefulWidget {
   final AccountApi accounts;
   final String? initialVerifiedPhone;
   final List<({PublicBrandSummary brand, BrandInfo info})> brands;
-  final ValueChanged<String> onPhoneVerified;
+  final ValueChanged<String?> onPhoneChanged;
 
   const BubblerAllOrdersPage({
     super.key,
@@ -152,7 +202,7 @@ class BubblerAllOrdersPage extends StatefulWidget {
     required this.accounts,
     required this.initialVerifiedPhone,
     required this.brands,
-    required this.onPhoneVerified,
+    required this.onPhoneChanged,
   });
 
   @override
@@ -328,7 +378,7 @@ class _BubblerAllOrdersPageState extends State<BubblerAllOrdersPage> {
 
       if (!mounted) return;
       _timer?.cancel();
-      widget.onPhoneVerified(canonical);
+      widget.onPhoneChanged(canonical);
       setState(() {
         _verifiedPhone = canonical;
       });
@@ -387,7 +437,7 @@ class _BubblerAllOrdersPageState extends State<BubblerAllOrdersPage> {
         builder: (_) => Theme(
           data: customerTheme(false),
           child: OrderDetailsScreen(
-            api: widget.accounts,
+            api: AccountApi(_BrandOnlyCustomerApi(widget.client)),
             token: entry.session.token,
             orderId: entry.order.id,
           ),
@@ -436,21 +486,63 @@ class _BubblerAllOrdersPageState extends State<BubblerAllOrdersPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  _verifiedPhone == null
-                                      ? 'Track Orders'
-                                      : 'All Orders',
+                                  'Bubbler',
                                   style: Theme.of(context)
                                       .textTheme
                                       .headlineSmall
                                       ?.copyWith(fontSize: 19),
                                 ),
-                                Text(
-                                  _verifiedPhone ?? 'Verify with Bubbler OTP',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: mutedText(context),
+                                if (_verifiedPhone == null)
+                                  Text(
+                                    'Track Orders · Verify with OTP',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: mutedText(context),
+                                    ),
+                                  )
+                                else
+                                  InkWell(
+                                    key: const Key('orders-change-phone'),
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () {
+                                      _timer?.cancel();
+                                      widget.onPhoneChanged(null);
+                                      setState(() {
+                                        _verifiedPhone = null;
+                                        _requestId = null;
+                                        _otpController.clear();
+                                        _orders = [];
+                                        _error = null;
+                                      });
+                                    },
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          _verifiedPhone!,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: mutedText(context),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Icon(
+                                          Icons.edit_outlined,
+                                          size: 13,
+                                          color: Bubbler.ink,
+                                        ),
+                                        const SizedBox(width: 2),
+                                        const Text(
+                                          'Change',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: Bubbler.ink,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                           ),

@@ -121,7 +121,7 @@ class _AddressesScreenState extends State<AddressesScreen> {
       style: TextStyle(
         fontSize: 11,
         fontWeight: FontWeight.w700,
-        color: accent ? Bubbler.ink : mutedText(context),
+        color: accent ? BrandColors.primaryTextOnPrimary : mutedText(context),
       ),
     ),
   );

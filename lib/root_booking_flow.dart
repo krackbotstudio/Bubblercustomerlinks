@@ -501,9 +501,15 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           accounts: widget.accounts,
           initialVerifiedPhone: verifiedPhone,
           brands: brands,
-          onPhoneVerified: (phone) {
+          onPhoneChanged: (phone) {
             if (mounted) {
-              setState(() => verifiedPhone = phone);
+              setState(() {
+                verifiedPhone = phone;
+                if (phone == null) {
+                  _activeSession = null;
+                  _activeSessionBrandId = null;
+                }
+              });
             }
           },
         ),
@@ -837,9 +843,13 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(10),
                         child: BrandMark(
-                          url: selectedBrand?.info.displayLogo ??
-                              'assets/bubbler-logo.jpg',
-                          name: selectedBrand?.info.name ?? 'Bubbler',
+                          url: step == _FlowStep.enterPincode
+                              ? 'assets/bubbler-logo.jpg'
+                              : (selectedBrand?.info.displayLogo ??
+                                  'assets/bubbler-logo.jpg'),
+                          name: step == _FlowStep.enterPincode
+                              ? 'Bubbler'
+                              : (selectedBrand?.info.name ?? 'Bubbler'),
                           size: 36,
                         ),
                       ),
