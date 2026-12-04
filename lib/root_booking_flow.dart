@@ -9,6 +9,7 @@ import 'account_widgets.dart';
 import 'appearance.dart';
 import 'auth.dart';
 import 'brand_api.dart';
+import 'bubbler_orders_page.dart';
 import 'catalog.dart';
 import 'configure_url.dart';
 import 'customer_api.dart';
@@ -157,11 +158,16 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   String createdOrderId = '';
 
   CustomerSession? _activeSession;
+  String? _activeSessionBrandId;
+  String? verifiedPhone;
 
   @override
   void initState() {
     super.initState();
     _activeSession = widget.session;
+    if (_activeSession != null && _activeSession!.customer.phone.isNotEmpty) {
+      verifiedPhone = _activeSession!.customer.phone;
+    }
     final name = _activeSession?.customer.name?.trim();
     if (name != null && name.isNotEmpty) {
       nameController.text = name;
@@ -485,15 +491,74 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     });
   }
 
+  Future<void> _openTrackOrders() async {
+    final brands = await _ensureAllBrandInfos();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BubblerAllOrdersPage(
+          client: widget.client,
+          accounts: widget.accounts,
+          initialVerifiedPhone: verifiedPhone,
+          brands: brands,
+          onPhoneVerified: (phone) {
+            if (mounted) {
+              setState(() => verifiedPhone = phone);
+            }
+          },
+        ),
+      ),
+    );
+    if (step == _FlowStep.enterPincode) {
+      BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _continueToAddress() async {
     if (selectedBrand == null || selectedBranch == null || busy) return;
     _applyBrandSelection(selectedBrand!);
-    if (_activeSession == null) {
-      setState(() {
-        showLogin = true;
-        error = null;
-      });
-      return;
+    final targetBrand = selectedBrand!.brand;
+    if (_activeSession == null || _activeSessionBrandId != targetBrand.id) {
+      if (verifiedPhone != null && verifiedPhone!.isNotEmpty) {
+        setState(() {
+          busy = true;
+          error = null;
+        });
+        try {
+          final s = await loginBrandByPhone(
+            widget.client,
+            verifiedPhone!,
+            targetBrand,
+          );
+          if (!mounted) return;
+          _activeSession = s;
+          _activeSessionBrandId = targetBrand.id;
+          widget.onAuthenticated(s);
+          final name = s.customer.name?.trim();
+          if (name != null &&
+              name.isNotEmpty &&
+              nameController.text.isEmpty) {
+            nameController.text = name;
+          }
+        } catch (e) {
+          if (mounted) {
+            setState(() {
+              busy = false;
+              error = failureMessage(e);
+            });
+          }
+          return;
+        } finally {
+          if (mounted) setState(() => busy = false);
+        }
+      } else {
+        setState(() {
+          showLogin = true;
+          error = null;
+        });
+        return;
+      }
     }
     await _loadAddressesForCustomer();
   }
@@ -714,6 +779,10 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           brand: selectedBrand!.info,
           onAuthenticated: (s) async {
             _activeSession = s;
+            _activeSessionBrandId = selectedBrand?.brand.id;
+            if (s.customer.phone.isNotEmpty) {
+              verifiedPhone = s.customer.phone;
+            }
             widget.onAuthenticated(s);
             if (!mounted) return;
             setState(() => showLogin = false);
@@ -733,7 +802,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     }
 
     final stepTitle = switch (step) {
-      _FlowStep.enterPincode => 'Check Service Area',
+      _FlowStep.enterPincode => 'Bubbler',
       _FlowStep.selectBrandBranch => 'Select Brand & Branch',
       _FlowStep.selectSavedAddress => 'Saved Addresses',
       _FlowStep.addNewAddress => 'New Pickup Address',
@@ -786,16 +855,64 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                                   .headlineSmall
                                   ?.copyWith(fontSize: 20),
                             ),
-                            Text(
-                              selectedBrand?.info.name ?? 'bubblercustomer',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: mutedText(context),
+                            if (step != _FlowStep.enterPincode)
+                              Text(
+                                selectedBrand?.info.name ?? 'Bubbler',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: mutedText(context),
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),
+                      if (step == _FlowStep.enterPincode)
+                        InkWell(
+                          key: const Key('flow-track-orders'),
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: _openTrackOrders,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFC20E),
+                              borderRadius: BorderRadius.circular(999),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFFFFC20E)
+                                      .withValues(alpha: 0.35),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  verifiedPhone != null
+                                      ? Icons.verified_user_rounded
+                                      : Icons.receipt_long_rounded,
+                                  size: 15,
+                                  color: Bubbler.ink,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  verifiedPhone != null
+                                      ? 'My Orders'
+                                      : 'Track Orders',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Bubbler.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 18),
@@ -1233,9 +1350,15 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 56,
-                      height: 56,
-                      child: CatalogArt(item: item, wear: lowest.segment),
+                      width: 58,
+                      height: 58,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Transform.scale(
+                          scale: 1.32,
+                          child: CatalogArt(item: item, wear: lowest.segment),
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 6),
                     Expanded(
