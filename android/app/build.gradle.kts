@@ -33,7 +33,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.vcleanlaundry"
+        applicationId = "com.bubblercustomer"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
