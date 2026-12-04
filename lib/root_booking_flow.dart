@@ -779,30 +779,61 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   @override
   Widget build(BuildContext context) {
     if (showLogin && selectedBrand != null) {
-      return Scaffold(
-        body: LoginScreen(
-          auth: widget.auth,
-          brand: selectedBrand!.info,
-          onAuthenticated: (s) async {
-            _activeSession = s;
-            _activeSessionBrandId = selectedBrand?.brand.id;
-            if (s.customer.phone.isNotEmpty) {
-              verifiedPhone = s.customer.phone;
-            }
-            widget.onAuthenticated(s);
-            if (!mounted) return;
-            setState(() => showLogin = false);
-            final name = s.customer.name?.trim();
-            if (name != null &&
-                name.isNotEmpty &&
-                nameController.text.isEmpty) {
-              nameController.text = name;
-            }
-            await _loadAddressesForCustomer();
-          },
-          onSkip: () {
-            setState(() => showLogin = false);
-          },
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          setState(() {
+            showLogin = false;
+            selectedBrand = null;
+            selectedBranch = null;
+            step = _FlowStep.enterPincode;
+            error = null;
+            BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+          });
+          updateBrowserBranding('Bubbler', null);
+          widget.onBrandColorChanged?.call();
+          if (_pincode.isNotEmpty) {
+            _loadAreaCommonItems(_pincode);
+          }
+        },
+        child: Scaffold(
+          body: LoginScreen(
+            auth: widget.auth,
+            brand: selectedBrand!.info,
+            onAuthenticated: (s) async {
+              _activeSession = s;
+              _activeSessionBrandId = selectedBrand?.brand.id;
+              if (s.customer.phone.isNotEmpty) {
+                verifiedPhone = s.customer.phone;
+              }
+              widget.onAuthenticated(s);
+              if (!mounted) return;
+              setState(() => showLogin = false);
+              final name = s.customer.name?.trim();
+              if (name != null &&
+                  name.isNotEmpty &&
+                  nameController.text.isEmpty) {
+                nameController.text = name;
+              }
+              await _loadAddressesForCustomer();
+            },
+            onSkip: () {
+              setState(() {
+                showLogin = false;
+                selectedBrand = null;
+                selectedBranch = null;
+                step = _FlowStep.enterPincode;
+                error = null;
+                BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+              });
+              updateBrowserBranding('Bubbler', null);
+              widget.onBrandColorChanged?.call();
+              if (_pincode.isNotEmpty) {
+                _loadAreaCommonItems(_pincode);
+              }
+            },
+          ),
         ),
       );
     }
@@ -817,7 +848,14 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       _FlowStep.completed => 'Booking Confirmed',
     };
 
-    return Theme(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !busy && step != _FlowStep.enterPincode) {
+          _goBack();
+        }
+      },
+      child: Theme(
       data: customerTheme(false),
       child: Scaffold(
         body: DecoratedBox(
@@ -965,6 +1003,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             ),
           ),
         ),
+      ),
       ),
       ),
     );
