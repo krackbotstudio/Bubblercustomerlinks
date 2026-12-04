@@ -75,7 +75,7 @@ int resolveInitialTabFromUrl() {
 }
 
 bool hasExplicitBrandInUrl() {
-  if (!kIsWeb) return true;
+  if (!kIsWeb) return false;
   try {
     final uri = Uri.base;
     const reservedPaths = {

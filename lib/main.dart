@@ -153,7 +153,7 @@ class _CustomerShellState extends State<CustomerShell> {
   @override
   void initState() {
     super.initState();
-    showBrandSelector = !hasExplicitBrandInUrl();
+    showBrandSelector = widget.loadBrand == null && !hasExplicitBrandInUrl();
     tab = resolveInitialTabFromUrl();
     login = widget.startAtLogin;
     final now = DateTime.now();

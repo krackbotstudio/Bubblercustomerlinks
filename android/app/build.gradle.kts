@@ -25,7 +25,7 @@ if (releaseRequested && !hasUploadKey && System.getenv("VCLEAN_ALLOW_UNSIGNED_RE
 android {
     namespace = "com.vcleanlaundry"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
