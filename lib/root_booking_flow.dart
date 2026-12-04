@@ -142,9 +142,8 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   bool loadingItems = false;
   String? detectedLocationLabel;
   String _lastPreviewPincode = '';
-  _ServingBrandOption? previewBrand;
-  Branch? previewBranch;
-  List<CatalogItem> commonItems = [];
+  List<({_ServingBrandOption brand, Branch branch, List<CatalogItem> items})>
+      areaBrandItems = [];
 
   List<SavedAddress> savedAddresses = [];
   String selectedAddressId = 'new';
@@ -241,6 +240,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     try {
       final result = await fetchCurrentLocation();
       if (!mounted) return;
+      if (silent && _pincode.isNotEmpty) return;
       final areaParts = [
         result.streetArea?.trim() ?? '',
         result.city?.trim() ?? '',
@@ -326,6 +326,40 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       ..sort((a, b) => a.brand.name.compareTo(b.brand.name));
   }
 
+  Future<List<CatalogItem>> _fetchCommonItemsForBranch(
+    _ServingBrandOption brand,
+    Branch branch, {
+    int limit = 4,
+  }) async {
+    final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
+    final uri = Uri.parse('$base/items/price-list').replace(
+      queryParameters: {'branchId': branch.id},
+    );
+    final resp = await widget.client
+        .get(
+          uri,
+          headers: {
+            'X-Brand-Code': brand.brand.code,
+            'x-portal-slug': brand.brand.code,
+            'X-Brand-Id': brand.brand.id,
+          },
+        )
+        .timeout(const Duration(seconds: 15));
+    if (resp.statusCode != 200) return const [];
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! List) return const [];
+    final parsed = decoded
+        .map(CatalogItem.parse)
+        .where((item) => item.prices.isNotEmpty)
+        .toList()
+      ..sort((a, b) {
+        final rankCmp = _commonItemRank(a).compareTo(_commonItemRank(b));
+        if (rankCmp != 0) return rankCmp;
+        return a.name.compareTo(b.name);
+      });
+    return parsed.take(limit).toList();
+  }
+
   Future<void> _loadAreaCommonItems(String pin) async {
     if (!RegExp(r'^[1-9]\d{5}$').hasMatch(pin)) return;
     _lastPreviewPincode = pin;
@@ -334,19 +368,36 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     });
     try {
       final matched = await _fetchServingBrandsForPincode(pin);
+      if (step == _FlowStep.enterPincode) {
+        BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+      }
       if (!mounted || _lastPreviewPincode != pin) return;
       if (matched.isEmpty) {
         setState(() {
-          previewBrand = null;
-          previewBranch = null;
-          commonItems = [];
+          areaBrandItems = [];
           loadingItems = false;
         });
         return;
       }
-      final firstBrand = matched.first;
-      final firstBranch = firstBrand.servingBranches.first;
-      await _loadBranchCommonItems(firstBrand, firstBranch, forPincode: pin);
+      final loaded = await Future.wait(
+        matched.map((brand) async {
+          final branch = brand.servingBranches.first;
+          try {
+            final items = await _fetchCommonItemsForBranch(brand, branch);
+            return (brand: brand, branch: branch, items: items);
+          } catch (_) {
+            return (brand: brand, branch: branch, items: <CatalogItem>[]);
+          }
+        }),
+      );
+      if (!mounted || _lastPreviewPincode != pin) return;
+      if (step == _FlowStep.enterPincode) {
+        BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+      }
+      setState(() {
+        areaBrandItems = loaded.where((e) => e.items.isNotEmpty).toList();
+        loadingItems = false;
+      });
     } catch (_) {
       if (mounted && _lastPreviewPincode == pin) {
         setState(() => loadingItems = false);
@@ -356,63 +407,24 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
 
   Future<void> _loadBranchCommonItems(
     _ServingBrandOption brand,
-    Branch branch, {
-    String? forPincode,
-  }) async {
+    Branch branch,
+  ) async {
     setState(() {
       loadingItems = true;
-      previewBrand = brand;
-      previewBranch = branch;
     });
     try {
-      final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
-      final uri = Uri.parse('$base/items/price-list').replace(
-        queryParameters: {'branchId': branch.id},
-      );
-      final resp = await widget.client
-          .get(
-            uri,
-            headers: {
-              'X-Brand-Code': brand.brand.code,
-              'x-portal-slug': brand.brand.code,
-              'X-Brand-Id': brand.brand.id,
-            },
-          )
-          .timeout(const Duration(seconds: 15));
+      final items = await _fetchCommonItemsForBranch(brand, branch, limit: 6);
       if (!mounted) return;
-      if (forPincode != null && _lastPreviewPincode != forPincode) return;
-      if (resp.statusCode != 200) {
-        setState(() {
-          commonItems = [];
-          loadingItems = false;
-        });
-        return;
-      }
-      final decoded = jsonDecode(resp.body);
-      if (decoded is! List) {
-        setState(() {
-          commonItems = [];
-          loadingItems = false;
-        });
-        return;
-      }
-      final parsed = decoded
-          .map(CatalogItem.parse)
-          .where((item) => item.prices.isNotEmpty)
-          .toList()
-        ..sort((a, b) {
-          final rankCmp = _commonItemRank(a).compareTo(_commonItemRank(b));
-          if (rankCmp != 0) return rankCmp;
-          return a.name.compareTo(b.name);
-        });
       setState(() {
-        commonItems = parsed.take(8).toList();
+        areaBrandItems = items.isEmpty
+            ? []
+            : [(brand: brand, branch: branch, items: items)];
         loadingItems = false;
       });
     } catch (_) {
       if (mounted) {
         setState(() {
-          commonItems = [];
+          areaBrandItems = [];
           loadingItems = false;
         });
       }
@@ -436,6 +448,8 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         servingBrands = matched;
         if (matched.isNotEmpty) {
           _applyBrandSelection(matched.first);
+        } else {
+          BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
         }
         step = _FlowStep.selectBrandBranch;
       });
@@ -688,6 +702,9 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     });
     if (step == _FlowStep.enterPincode) {
       widget.onBrandColorChanged?.call();
+      if (_pincode.isNotEmpty) {
+        _loadAreaCommonItems(_pincode);
+      }
     }
   }
 
@@ -831,23 +848,13 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
 
   Widget _buildEnterPincode(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: neuRaised(false, radius: 24, depth: 6),
+      padding: const EdgeInsets.all(14),
+      decoration: neuRaised(false, radius: 20, depth: 5),
       child: Form(
         key: _pincodeFormKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Where do you need pickup?',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Enter your 6-digit postal pincode to see available brands and service branches in your area.',
-              style: TextStyle(fontSize: 14, color: mutedText(context)),
-            ),
-            const SizedBox(height: 18),
             NeuField(
               child: TextFormField(
                 key: const Key('flow-pincode'),
@@ -856,15 +863,35 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                 maxLength: 6,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: neuBareField.copyWith(
-                  labelText: 'Pincode (6 digits)',
-                  hintText: 'E.g. 500003, 500068, 500010',
+                  labelText: 'Pincode',
+                  hintText: '6-digit pincode',
                   counterText: '',
+                  suffixIcon: IconButton(
+                    tooltip: 'Use Current Location',
+                    onPressed: locating || busy ? null : _detectPincodeViaGps,
+                    icon: locating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.my_location_rounded, size: 18),
+                  ),
                 ),
                 onChanged: (value) {
                   final pin = value.trim();
-                  if (RegExp(r'^[1-9]\d{5}$').hasMatch(pin) &&
-                      pin != _lastPreviewPincode) {
-                    _loadAreaCommonItems(pin);
+                  if (RegExp(r'^[1-9]\d{5}$').hasMatch(pin)) {
+                    if (pin != _lastPreviewPincode) {
+                      setState(() => detectedLocationLabel = null);
+                      _loadAreaCommonItems(pin);
+                    }
+                  } else if (_lastPreviewPincode.isNotEmpty ||
+                      areaBrandItems.isNotEmpty) {
+                    setState(() {
+                      _lastPreviewPincode = '';
+                      detectedLocationLabel = null;
+                      areaBrandItems = [];
+                    });
                   }
                 },
                 validator: (value) {
@@ -900,24 +927,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                 ],
               ),
             ],
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: locating || busy ? null : _detectPincodeViaGps,
-                icon: locating
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.my_location_rounded, size: 16),
-                label: Text(
-                  locating ? 'Detecting location...' : 'Use Current Location',
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             _FlowButton(
               buttonKey: const Key('flow-check-pincode'),
               busy: busy,
@@ -931,115 +941,217 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   }
 
   Widget _buildCommonItemsSection(BuildContext context) {
-    if (!loadingItems && commonItems.isEmpty) {
+    if (!loadingItems && areaBrandItems.isEmpty) {
       return const SizedBox.shrink();
     }
-    final activeBrand = selectedBrand ?? previewBrand;
-    final activeBranch = selectedBranch ?? previewBranch;
-    final subtitleParts = <String>[
-      if (activeBrand != null) activeBrand.info.name,
-      if (activeBranch != null) activeBranch.name,
-    ];
 
     return Padding(
-      padding: const EdgeInsets.only(top: 18),
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (loadingItems && areaBrandItems.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.2),
+                ),
+              ),
+            ),
+          for (final entry in areaBrandItems) ...[
+            _buildBrandItemsCard(context, entry),
+            const SizedBox(height: 14),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBrandItemsCard(
+    BuildContext context,
+    ({_ServingBrandOption brand, Branch branch, List<CatalogItem> items}) entry,
+  ) {
+    final brandPrimary =
+        parseHexColor(entry.brand.brand.primaryColor) ?? const Color(0xFF5C2786);
+    final onBrandPrimary =
+        brandPrimary.computeLuminance() < 0.5 ? Colors.white : Bubbler.ink;
+    final cardSurface = Color.alphaBlend(
+      brandPrimary.withValues(alpha: 0.08),
+      Colors.white,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cardSurface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: brandPrimary.withValues(alpha: 0.35),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: brandPrimary.withValues(alpha: 0.10),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: BrandMark(
+                  url: entry.brand.info.displayLogo,
+                  name: entry.brand.info.name,
+                  size: 36,
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Common items in this area',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (subtitleParts.isNotEmpty)
-                      Text(
-                        subtitleParts.join(' • '),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: mutedText(context),
-                        ),
+                      entry.brand.info.name,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      entry.branch.name,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: mutedText(context),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
               ),
-              if (loadingItems)
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
                 ),
+                decoration: BoxDecoration(
+                  color: brandPrimary,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'Top items',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: onBrandPrimary,
+                  ),
+                ),
+              ),
             ],
           ),
-          if (commonItems.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: commonItems.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 2.15,
-              ),
-              itemBuilder: (context, index) {
-                final item = commonItems[index];
-                final lowest = item.prices.reduce(
-                  (a, b) => a.paise <= b.paise ? a : b,
-                );
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: neuRaised(false, radius: 16, depth: 3),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 42,
-                        height: 42,
-                        child: CatalogArt(item: item, wear: lowest.segment),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.name,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${rupees(lowest.paise)} · ${lowest.service}',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: mutedText(context),
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+          const SizedBox(height: 12),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: entry.items.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 2.2,
             ),
-          ],
+            itemBuilder: (context, index) {
+              final item = entry.items[index];
+              final lowest = item.prices.reduce(
+                (a, b) => a.paise <= b.paise ? a : b,
+              );
+              return Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: brandPrimary.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 38,
+                      height: 38,
+                      child: CatalogArt(item: item, wear: lowest.segment),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.name,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: brandPrimary,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  rupees(lowest.paise),
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: onBrandPrimary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  lowest.service,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: mutedText(context),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
         ],
       ),
     );
