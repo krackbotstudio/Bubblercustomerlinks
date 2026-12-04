@@ -25,9 +25,15 @@ class GpsLocationResult {
 
 const _channel = MethodChannel('com.vcleanlaundry/location');
 
-Future<(double, double)> getCurrentGpsCoordinates() async {
+Future<(double, double)> getCurrentGpsCoordinates({
+  bool highAccuracy = true,
+  Duration? maximumAge,
+}) async {
   if (kIsWeb) {
-    return detectWebGpsCoordinates();
+    return detectWebGpsCoordinates(
+      highAccuracy: highAccuracy,
+      maximumAge: maximumAge,
+    );
   }
   final result = await _channel.invokeMethod<Map>('getCurrentLocation');
   if (result == null) {
@@ -38,8 +44,15 @@ Future<(double, double)> getCurrentGpsCoordinates() async {
   return (lat, lng);
 }
 
-Future<GpsLocationResult> fetchCurrentLocation({http.Client? client}) async {
-  final coords = await getCurrentGpsCoordinates();
+Future<GpsLocationResult> fetchCurrentLocation({
+  http.Client? client,
+  bool highAccuracy = true,
+  Duration? maximumAge,
+}) async {
+  final coords = await getCurrentGpsCoordinates(
+    highAccuracy: highAccuracy,
+    maximumAge: maximumAge,
+  );
   final lat = coords.$1;
   final lng = coords.$2;
   final mapsUrl = 'https://www.google.com/maps/search/?api=1&query=$lat,$lng';

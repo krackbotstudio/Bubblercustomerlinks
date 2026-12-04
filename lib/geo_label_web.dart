@@ -40,11 +40,15 @@ Future<String?> detectCurrentPlace() async {
 }
 
 /// Browser GPS coordinates for the Add Address screen on web.
-Future<(double, double)> detectWebGpsCoordinates() async {
+Future<(double, double)> detectWebGpsCoordinates({
+  bool highAccuracy = true,
+  Duration? maximumAge,
+}) async {
   try {
     final position = await html.window.navigator.geolocation.getCurrentPosition(
-      enableHighAccuracy: true,
-      timeout: const Duration(seconds: 12),
+      enableHighAccuracy: highAccuracy,
+      timeout: Duration(seconds: highAccuracy ? 12 : 6),
+      maximumAge: maximumAge,
     );
     final lat = position.coords?.latitude;
     final lng = position.coords?.longitude;

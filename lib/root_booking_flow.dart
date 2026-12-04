@@ -140,8 +140,11 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   Branch? selectedBranch;
 
   bool loadingItems = false;
+  bool editingPincode = false;
   String? detectedLocationLabel;
   String _lastPreviewPincode = '';
+  List<({PublicBrandSummary brand, BrandInfo info})>? _cachedAllBrandInfos;
+  Future<List<({PublicBrandSummary brand, BrandInfo info})>>? _brandCacheFuture;
   List<({_ServingBrandOption brand, Branch branch, List<CatalogItem> items})>
       areaBrandItems = [];
 
@@ -164,6 +167,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       nameController.text = name;
     }
     BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+    _ensureAllBrandInfos();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (selectedBrand == null) {
@@ -238,7 +242,10 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       if (!silent) error = null;
     });
     try {
-      final result = await fetchCurrentLocation();
+      final result = await fetchCurrentLocation(
+        highAccuracy: false,
+        maximumAge: const Duration(minutes: 5),
+      );
       if (!mounted) return;
       if (silent && _pincode.isNotEmpty) return;
       final areaParts = [
@@ -273,6 +280,35 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     }
   }
 
+  Future<List<({PublicBrandSummary brand, BrandInfo info})>>
+      _ensureAllBrandInfos() {
+    if (_cachedAllBrandInfos != null) {
+      return Future.value(_cachedAllBrandInfos!);
+    }
+    return _brandCacheFuture ??= () async {
+      final brandApi = BrandApi(widget.client);
+      final allBrands = await brandApi.loadAllBrands();
+      final infos = await Future.wait(
+        allBrands.map((b) async {
+          try {
+            final info = await brandApi.loadForSlug(b.code);
+            return (brand: b, info: info);
+          } catch (_) {
+            return null;
+          }
+        }),
+      );
+      if (step == _FlowStep.enterPincode) {
+        BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+      }
+      final list = infos
+          .whereType<({PublicBrandSummary brand, BrandInfo info})>()
+          .toList();
+      _cachedAllBrandInfos = list;
+      return list;
+    }();
+  }
+
   Future<List<_ServingBrandOption>> _fetchServingBrandsForPincode(
     String pin,
   ) async {
@@ -280,10 +316,9 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     final branchUri = Uri.parse(
       '$base/serviceability/branches?pincode=${Uri.encodeQueryComponent(pin)}',
     );
-    final brandApi = BrandApi(widget.client);
     final results = await Future.wait([
       widget.client.get(branchUri).timeout(const Duration(seconds: 15)),
-      brandApi.loadAllBrands(),
+      _ensureAllBrandInfos(),
     ]);
 
     final branchResp = results[0] as http.Response;
@@ -302,28 +337,25 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     }
     if (servingIds.isEmpty) return const <_ServingBrandOption>[];
 
-    final allBrands = results[1] as List<PublicBrandSummary>;
-    final brandInfos = await Future.wait(
-      allBrands.map((b) async {
-        try {
-          final info = await brandApi.loadForSlug(b.code);
-          final matching = info.branches
-              .where((br) => servingIds.contains(br.id))
-              .toList();
-          if (matching.isEmpty) return null;
-          return _ServingBrandOption(
-            brand: b,
-            info: info,
+    final allBrandInfos =
+        results[1] as List<({PublicBrandSummary brand, BrandInfo info})>;
+    final matched = <_ServingBrandOption>[];
+    for (final entry in allBrandInfos) {
+      final matching = entry.info.branches
+          .where((br) => servingIds.contains(br.id))
+          .toList();
+      if (matching.isNotEmpty) {
+        matched.add(
+          _ServingBrandOption(
+            brand: entry.brand,
+            info: entry.info,
             servingBranches: matching,
-          );
-        } catch (_) {
-          return null;
-        }
-      }),
-    );
-
-    return brandInfos.whereType<_ServingBrandOption>().toList()
-      ..sort((a, b) => a.brand.name.compareTo(b.brand.name));
+          ),
+        );
+      }
+    }
+    matched.sort((a, b) => a.brand.name.compareTo(b.brand.name));
+    return matched;
   }
 
   Future<List<CatalogItem>> _fetchCommonItemsForBranch(
@@ -428,41 +460,6 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           loadingItems = false;
         });
       }
-    }
-  }
-
-  Future<void> _checkPincode() async {
-    if (!(_pincodeFormKey.currentState?.validate() ?? false) || busy) return;
-    setState(() {
-      busy = true;
-      error = null;
-      servingBrands = [];
-      selectedBrand = null;
-      selectedBranch = null;
-    });
-    try {
-      final matched = await _fetchServingBrandsForPincode(_pincode);
-
-      if (!mounted) return;
-      setState(() {
-        servingBrands = matched;
-        if (matched.isNotEmpty) {
-          _applyBrandSelection(matched.first);
-        } else {
-          BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
-        }
-        step = _FlowStep.selectBrandBranch;
-      });
-      if (matched.isNotEmpty) {
-        await _loadBranchCommonItems(
-          matched.first,
-          matched.first.servingBranches.first,
-        );
-      }
-    } catch (e) {
-      if (mounted) setState(() => error = failureMessage(e));
-    } finally {
-      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -846,102 +843,243 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     );
   }
 
+  Future<void> _onSelectBrandTile(_ServingBrandOption brand) async {
+    if (busy) return;
+    final currentServing = areaBrandItems.map((e) => e.brand).toList();
+    setState(() {
+      servingBrands = currentServing.isNotEmpty ? currentServing : [brand];
+      _applyBrandSelection(brand);
+    });
+    if (brand.servingBranches.length > 1) {
+      setState(() {
+        step = _FlowStep.selectBrandBranch;
+      });
+      await _loadBranchCommonItems(brand, brand.servingBranches.first);
+    } else {
+      await _continueToAddress();
+    }
+  }
+
   Widget _buildEnterPincode(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: neuRaised(false, radius: 20, depth: 5),
-      child: Form(
-        key: _pincodeFormKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final hasValidPin = RegExp(r'^[1-9]\d{5}$').hasMatch(_pincode);
+    final showEditor = editingPincode || !hasValidPin;
+
+    if (!showEditor) {
+      final locationText = (detectedLocationLabel != null &&
+              detectedLocationLabel!.isNotEmpty)
+          ? '$_pincode · ${detectedLocationLabel!}'
+          : _pincode;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: neuRaised(false, radius: 16, depth: 3),
+        child: Row(
           children: [
-            NeuField(
-              child: TextFormField(
-                key: const Key('flow-pincode'),
-                controller: pincodeController,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: neuBareField.copyWith(
-                  labelText: 'Pincode',
-                  hintText: '6-digit pincode',
-                  counterText: '',
-                  suffixIcon: IconButton(
-                    tooltip: 'Use Current Location',
-                    onPressed: locating || busy ? null : _detectPincodeViaGps,
-                    icon: locating
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.my_location_rounded, size: 18),
+            const Icon(
+              Icons.location_on_rounded,
+              size: 18,
+              color: Bubbler.ink,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() => editingPincode = true),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text(
+                    locationText,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                onChanged: (value) {
-                  final pin = value.trim();
-                  if (RegExp(r'^[1-9]\d{5}$').hasMatch(pin)) {
-                    if (pin != _lastPreviewPincode) {
-                      setState(() => detectedLocationLabel = null);
-                      _loadAreaCommonItems(pin);
-                    }
-                  } else if (_lastPreviewPincode.isNotEmpty ||
-                      areaBrandItems.isNotEmpty) {
-                    setState(() {
-                      _lastPreviewPincode = '';
-                      detectedLocationLabel = null;
-                      areaBrandItems = [];
-                    });
-                  }
-                },
-                validator: (value) {
-                  final pin = value?.trim() ?? '';
-                  return RegExp(r'^[1-9]\d{5}$').hasMatch(pin)
-                      ? null
-                      : 'Enter a valid 6-digit pincode.';
-                },
               ),
             ),
-            if (detectedLocationLabel != null &&
-                detectedLocationLabel!.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(
-                    Icons.location_on_outlined,
-                    size: 14,
-                    color: mutedText(context),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      detectedLocationLabel!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: mutedText(context),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 12),
-            _FlowButton(
-              buttonKey: const Key('flow-check-pincode'),
-              busy: busy,
-              onPressed: _checkPincode,
-              child: const Text('Check Brands & Branches'),
+            IconButton(
+              key: const Key('flow-edit-pincode'),
+              tooltip: 'Edit pincode',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => setState(() => editingPincode = true),
+              icon: const Icon(Icons.edit_outlined, size: 17),
+            ),
+            IconButton(
+              tooltip: 'Use Current Location',
+              visualDensity: VisualDensity.compact,
+              onPressed: locating || busy ? null : _detectPincodeViaGps,
+              icon: locating
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.my_location_rounded, size: 17),
             ),
           ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: neuRaised(false, radius: 16, depth: 3),
+      child: Form(
+        key: _pincodeFormKey,
+        child: NeuField(
+          child: TextFormField(
+            key: const Key('flow-pincode'),
+            controller: pincodeController,
+            autofocus: editingPincode,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+            decoration: neuBareField.copyWith(
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 9,
+              ),
+              hintText: 'Enter 6-digit pincode',
+              counterText: '',
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Use Current Location',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: locating || busy
+                        ? null
+                        : () {
+                            setState(() => editingPincode = false);
+                            _detectPincodeViaGps();
+                          },
+                    icon: locating
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.my_location_rounded, size: 17),
+                  ),
+                  if (hasValidPin)
+                    IconButton(
+                      tooltip: 'Done',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() => editingPincode = false),
+                      icon: const Icon(Icons.check_rounded, size: 18),
+                    ),
+                ],
+              ),
+            ),
+            onChanged: (value) {
+              final pin = value.trim();
+              if (RegExp(r'^[1-9]\d{5}$').hasMatch(pin)) {
+                if (pin != _lastPreviewPincode) {
+                  setState(() {
+                    detectedLocationLabel = null;
+                    editingPincode = false;
+                  });
+                  _loadAreaCommonItems(pin);
+                } else {
+                  setState(() => editingPincode = false);
+                }
+              } else if (_lastPreviewPincode.isNotEmpty ||
+                  areaBrandItems.isNotEmpty) {
+                setState(() {
+                  _lastPreviewPincode = '';
+                  detectedLocationLabel = null;
+                  areaBrandItems = [];
+                });
+              }
+            },
+            validator: (value) {
+              final pin = value?.trim() ?? '';
+              return RegExp(r'^[1-9]\d{5}$').hasMatch(pin)
+                  ? null
+                  : 'Enter a valid 6-digit pincode.';
+            },
+          ),
         ),
       ),
     );
   }
 
   Widget _buildCommonItemsSection(BuildContext context) {
+    final hasValidPin = RegExp(r'^[1-9]\d{5}$').hasMatch(_pincode);
     if (!loadingItems && areaBrandItems.isEmpty) {
+      if (step == _FlowStep.enterPincode &&
+          hasValidPin &&
+          _lastPreviewPincode == _pincode) {
+        return Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            decoration: neuRaised(false, radius: 22, depth: 4),
+            child: Column(
+              children: [
+                Container(
+                  width: 84,
+                  height: 84,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFC20E).withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      const Icon(
+                        Icons.local_laundry_service_outlined,
+                        size: 40,
+                        color: Bubbler.ink,
+                      ),
+                      Positioned(
+                        right: 16,
+                        bottom: 16,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.location_off_rounded,
+                            size: 16,
+                            color: BrandColors.danger,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Not serving $_pincode yet',
+                  style: Theme.of(context).textTheme.titleMedium,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'No laundry branches are currently active in this area. Try editing the pincode above.',
+                  style: TextStyle(fontSize: 13, color: mutedText(context)),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: () => setState(() => editingPincode = true),
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('Try another pincode'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       return const SizedBox.shrink();
     }
 
@@ -983,24 +1121,29 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       Colors.white,
     );
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: cardSurface,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: brandPrimary.withValues(alpha: 0.35),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: brandPrimary.withValues(alpha: 0.10),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
+        onTap: () => _onSelectBrandTile(entry.brand),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cardSurface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: brandPrimary.withValues(alpha: 0.35),
+              width: 1.2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: brandPrimary.withValues(alpha: 0.10),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -1068,7 +1211,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
               crossAxisCount: 2,
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              childAspectRatio: 2.2,
+              childAspectRatio: 1.9,
             ),
             itemBuilder: (context, index) {
               final item = entry.items[index];
@@ -1090,11 +1233,11 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 38,
-                      height: 38,
+                      width: 56,
+                      height: 56,
                       child: CatalogArt(item: item, wear: lowest.segment),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -1154,6 +1297,8 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           ),
         ],
       ),
+        ),
+      ),
     );
   }
 
@@ -1185,79 +1330,155 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     }
 
     final branches = selectedBrand?.servingBranches ?? const <Branch>[];
+    final brandPrimary = parseHexColor(selectedBrand?.brand.primaryColor) ??
+        BrandColors.purple;
+    final onBrandPrimary =
+        brandPrimary.computeLuminance() < 0.5 ? Colors.white : Bubbler.ink;
 
     return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: neuRaised(false, radius: 24, depth: 6),
+      padding: const EdgeInsets.all(16),
+      decoration: neuRaised(false, radius: 22, depth: 5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (servingBrands.length > 1) ...[
+            Text(
+              'Select Brand',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: servingBrands.map((opt) {
+                final isSelected = opt.brand.id == selectedBrand?.brand.id;
+                final optColor = parseHexColor(opt.brand.primaryColor) ??
+                    const Color(0xFF5C2786);
+                final onOptColor = optColor.computeLuminance() < 0.5
+                    ? Colors.white
+                    : Bubbler.ink;
+                return InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () {
+                    setState(() => _applyBrandSelection(opt));
+                    _loadBranchCommonItems(opt, opt.servingBranches.first);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected ? optColor : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: optColor.withValues(alpha: isSelected ? 1 : 0.35),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: BrandMark(
+                            url: opt.info.displayLogo,
+                            name: opt.info.name,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          opt.info.name,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: isSelected ? onOptColor : Bubbler.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+          ],
           Text(
-            'Serving Brands & Branches',
+            'Select Branch',
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
-            'Select your preferred brand and serving branch for $_pincode:',
-            style: TextStyle(fontSize: 14, color: mutedText(context)),
-          ),
-          const SizedBox(height: 18),
-          NeuField(
-            child: DropdownButtonFormField<String>(
-              key: const Key('flow-brand-dropdown'),
-              initialValue: selectedBrand?.brand.id,
-              isExpanded: true,
-              decoration: neuBareField.copyWith(labelText: 'Select Brand'),
-              items: servingBrands
-                  .map(
-                    (opt) => DropdownMenuItem(
-                      value: opt.brand.id,
-                      child: Text(opt.info.name, overflow: TextOverflow.ellipsis),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (id) {
-                if (id == null) return;
-                final next = servingBrands.firstWhere((e) => e.brand.id == id);
-                setState(() => _applyBrandSelection(next));
-                _loadBranchCommonItems(next, next.servingBranches.first);
-              },
-            ),
+            'Serving $_pincode for ${selectedBrand?.info.name ?? ''}',
+            style: TextStyle(fontSize: 13, color: mutedText(context)),
           ),
           const SizedBox(height: 14),
-          NeuField(
-            child: DropdownButtonFormField<String>(
-              key: const Key('flow-branch-dropdown'),
-              initialValue: selectedBranch?.id,
-              isExpanded: true,
-              decoration: neuBareField.copyWith(labelText: 'Serving Branch'),
-              items: branches
-                  .map(
-                    (b) => DropdownMenuItem(
-                      value: b.id,
-                      child: Text(b.name, overflow: TextOverflow.ellipsis),
+          for (final b in branches) ...[
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: busy
+                  ? null
+                  : () {
+                      setState(() => selectedBranch = b);
+                      _continueToAddress();
+                    },
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  color: b.id == selectedBranch?.id
+                      ? Color.alphaBlend(
+                          brandPrimary.withValues(alpha: 0.12),
+                          Colors.white,
+                        )
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: b.id == selectedBranch?.id
+                        ? brandPrimary
+                        : brandPrimary.withValues(alpha: 0.3),
+                    width: b.id == selectedBranch?.id ? 1.6 : 1.0,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: brandPrimary,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.storefront_rounded,
+                        size: 20,
+                        color: onBrandPrimary,
+                      ),
                     ),
-                  )
-                  .toList(),
-              onChanged: (id) {
-                if (id == null) return;
-                final chosen = branches.firstWhere((b) => b.id == id);
-                setState(() {
-                  selectedBranch = chosen;
-                });
-                if (selectedBrand != null) {
-                  _loadBranchCommonItems(selectedBrand!, chosen);
-                }
-              },
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        b.name,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 16,
+                      color: brandPrimary,
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          _FlowButton(
-            buttonKey: const Key('flow-continue-address'),
-            busy: busy,
-            onPressed: _continueToAddress,
-            child: const Text('Continue to Address'),
-          ),
+            const SizedBox(height: 10),
+          ],
         ],
       ),
     );
