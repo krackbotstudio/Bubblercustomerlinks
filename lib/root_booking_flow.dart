@@ -1790,7 +1790,16 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                 ),
               ],
               onChanged: (val) {
-                if (val != null) setState(() => selectedAddressId = val);
+                if (val == null) return;
+                if (val == 'new') {
+                  setState(() {
+                    selectedAddressId = 'new';
+                    error = null;
+                    step = _FlowStep.addNewAddress;
+                  });
+                } else {
+                  setState(() => selectedAddressId = val);
+                }
               },
             ),
           ),
