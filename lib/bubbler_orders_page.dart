@@ -392,39 +392,6 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
         child: Text(label),
       );
 
-  Widget _featurePill(IconData icon, String label) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: const Color(0xFFFFC20E).withValues(alpha: 0.45),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFFFFC20E).withValues(alpha: 0.14),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: Bubbler.ink),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: Bubbler.ink,
-              ),
-            ),
-          ],
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final otpSent = _requestId != null;
@@ -494,17 +461,6 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
               'Fresh laundry & dry clean, picked up at your door',
               style: TextStyle(fontSize: 13.5, color: mutedText(context)),
               textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 14),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _featurePill(Icons.storefront_rounded, 'Top Local Brands'),
-                _featurePill(Icons.local_shipping_outlined, 'Live Tracking'),
-                _featurePill(Icons.verified_user_outlined, 'Instant OTP'),
-              ],
             ),
             const SizedBox(height: 20),
           ],
