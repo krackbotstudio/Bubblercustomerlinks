@@ -113,12 +113,23 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     ('home_linen', 'HOME_LINEN', 'Home Linen & Bedding'),
   ];
 
-  static const _timeSlots = <(String id, String apiWindow, String title)>[
-    ('09_12', '09:00-12:00', '09:00 AM – 12:00 PM'),
-    ('12_15', '12:00-15:00', '12:00 PM – 03:00 PM'),
-    ('15_18', '15:00-18:00', '03:00 PM – 06:00 PM'),
-    ('18_21', '18:00-21:00', '06:00 PM – 09:00 PM'),
+  static const _timeSlots =
+      <(String id, String apiWindow, String title, int startHour)>[
+    ('09_12', '09:00-12:00', '09:00 AM – 12:00 PM', 9),
+    ('12_15', '12:00-15:00', '12:00 PM – 03:00 PM', 12),
+    ('15_18', '15:00-18:00', '03:00 PM – 06:00 PM', 15),
+    ('18_21', '18:00-21:00', '06:00 PM – 09:00 PM', 18),
   ];
+
+  List<(String id, String apiWindow, String title, int startHour)>
+      _slotsForDate(String dateId) {
+    if (dateId != 'today') return _timeSlots;
+    final now = DateTime.now();
+    return _timeSlots.where((slot) {
+      final start = DateTime(now.year, now.month, now.day, slot.$4);
+      return start.isAfter(now);
+    }).toList();
+  }
 
   _FlowStep step = _FlowStep.enterPincode;
   bool busy = false;
@@ -2044,6 +2055,16 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   }
 
   Widget _buildScheduleService(BuildContext context) {
+    final todayHasSlots = _slotsForDate('today').isNotEmpty;
+    if (!todayHasSlots && selectedPickupDateId == 'today') {
+      selectedPickupDateId = 'tomorrow';
+    }
+    final availableSlots = _slotsForDate(selectedPickupDateId);
+    if (availableSlots.isNotEmpty &&
+        !availableSlots.any((s) => s.$1 == selectedTimeSlotId)) {
+      selectedTimeSlotId = availableSlots.first.$1;
+    }
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: neuRaised(false, radius: 24, depth: 6),
@@ -2072,34 +2093,46 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           const SizedBox(height: 14),
           NeuField(
             child: DropdownButtonFormField<String>(
-              key: const Key('flow-date-dropdown'),
+              key: ValueKey('flow-date-$todayHasSlots'),
               initialValue: selectedPickupDateId,
               isExpanded: true,
               decoration: neuBareField.copyWith(labelText: 'Pickup Date'),
-              items: const [
-                DropdownMenuItem(
-                  value: 'today',
-                  child: Text('Today (Earliest Available)'),
+              items: [
+                if (todayHasSlots)
+                  const DropdownMenuItem(
+                    value: 'today',
+                    child: Text('Today (Earliest Available)'),
+                  ),
+                const DropdownMenuItem(
+                  value: 'tomorrow',
+                  child: Text('Tomorrow'),
                 ),
-                DropdownMenuItem(value: 'tomorrow', child: Text('Tomorrow')),
-                DropdownMenuItem(
+                const DropdownMenuItem(
                   value: 'day_after',
                   child: Text('Day After Tomorrow'),
                 ),
               ],
               onChanged: (v) {
-                if (v != null) setState(() => selectedPickupDateId = v);
+                if (v == null) return;
+                final nextSlots = _slotsForDate(v);
+                setState(() {
+                  selectedPickupDateId = v;
+                  if (nextSlots.isNotEmpty &&
+                      !nextSlots.any((s) => s.$1 == selectedTimeSlotId)) {
+                    selectedTimeSlotId = nextSlots.first.$1;
+                  }
+                });
               },
             ),
           ),
           const SizedBox(height: 14),
           NeuField(
             child: DropdownButtonFormField<String>(
-              key: const Key('flow-slot-dropdown'),
+              key: ValueKey('flow-slot-$selectedPickupDateId'),
               initialValue: selectedTimeSlotId,
               isExpanded: true,
               decoration: neuBareField.copyWith(labelText: 'Time Window'),
-              items: _timeSlots
+              items: availableSlots
                   .map((s) => DropdownMenuItem(value: s.$1, child: Text(s.$3)))
                   .toList(),
               onChanged: (v) {
