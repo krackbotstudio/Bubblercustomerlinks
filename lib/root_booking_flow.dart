@@ -113,22 +113,95 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     ('home_linen', 'HOME_LINEN', 'Home Linen & Bedding'),
   ];
 
-  static const _timeSlots =
-      <(String id, String apiWindow, String title, int startHour)>[
-    ('09_12', '09:00-12:00', '09:00 AM – 12:00 PM', 9),
-    ('12_15', '12:00-15:00', '12:00 PM – 03:00 PM', 12),
-    ('15_18', '15:00-18:00', '03:00 PM – 06:00 PM', 15),
-    ('18_21', '18:00-21:00', '06:00 PM – 09:00 PM', 18),
+  static const _defaultTimeSlots =
+      <({String id, String apiWindow, String title, int startHour, int startMinute})>[
+    (
+      id: '09:00-12:00',
+      apiWindow: '09:00-12:00',
+      title: '09:00 AM – 12:00 PM',
+      startHour: 9,
+      startMinute: 0,
+    ),
+    (
+      id: '12:00-15:00',
+      apiWindow: '12:00-15:00',
+      title: '12:00 PM – 03:00 PM',
+      startHour: 12,
+      startMinute: 0,
+    ),
+    (
+      id: '15:00-18:00',
+      apiWindow: '15:00-18:00',
+      title: '03:00 PM – 06:00 PM',
+      startHour: 15,
+      startMinute: 0,
+    ),
+    (
+      id: '18:00-21:00',
+      apiWindow: '18:00-21:00',
+      title: '06:00 PM – 09:00 PM',
+      startHour: 18,
+      startMinute: 0,
+    ),
   ];
 
-  List<(String id, String apiWindow, String title, int startHour)>
+  List<({String id, String apiWindow, String title, int startHour, int startMinute})>
+      get _activeTimeSlots =>
+          branchTimeSlots.isNotEmpty ? branchTimeSlots : _defaultTimeSlots;
+
+  List<({String id, String apiWindow, String title, int startHour, int startMinute})>
       _slotsForDate(String dateId) {
-    if (dateId != 'today') return _timeSlots;
+    final iso = _pickupDateIso(dateId);
+    if (branchHolidayDates.contains(iso)) return const [];
+    final all = _activeTimeSlots;
+    if (dateId != 'today') return all;
     final now = DateTime.now();
-    return _timeSlots.where((slot) {
-      final start = DateTime(now.year, now.month, now.day, slot.$4);
+    return all.where((slot) {
+      final start = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        slot.startHour,
+        slot.startMinute,
+      );
       return start.isAfter(now);
     }).toList();
+  }
+
+  ({String id, String apiWindow, String title, int startHour, int startMinute})
+      get _resolvedSelectedSlot {
+    final all = _activeTimeSlots;
+    return all.firstWhere(
+      (s) => s.id == selectedTimeSlotId,
+      orElse: () => all.first,
+    );
+  }
+
+  static String _format12Hour(int h, int m) {
+    final period = h >= 12 ? 'PM' : 'AM';
+    final h12 = h % 12 == 0 ? 12 : h % 12;
+    return '${h12.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')} $period';
+  }
+
+  static ({String id, String apiWindow, String title, int startHour, int startMinute})?
+      _parseSlotWindow(String raw) {
+    final parts = raw.trim().split('-');
+    if (parts.length != 2) return null;
+    final startParts = parts[0].trim().split(':');
+    final endParts = parts[1].trim().split(':');
+    if (startParts.length < 2 || endParts.length < 2) return null;
+    final sh = int.tryParse(startParts[0]);
+    final sm = int.tryParse(startParts[1]);
+    final eh = int.tryParse(endParts[0]);
+    final em = int.tryParse(endParts[1]);
+    if (sh == null || sm == null || eh == null || em == null) return null;
+    return (
+      id: raw.trim(),
+      apiWindow: raw.trim(),
+      title: '${_format12Hour(sh, sm)} – ${_format12Hour(eh, em)}',
+      startHour: sh,
+      startMinute: sm,
+    );
   }
 
   _FlowStep step = _FlowStep.enterPincode;
@@ -162,12 +235,17 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       areaBrandItems = [];
 
   List<SavedAddress> savedAddresses = [];
+  List<SavedAddress> _rawAddresses = [];
   String selectedAddressId = 'new';
 
   String selectedServiceId = 'wash_fold';
   String selectedPickupDateId = 'today';
-  String selectedTimeSlotId = '09_12';
+  String selectedTimeSlotId = '09:00-12:00';
   String createdOrderId = '';
+  bool loadingSlots = false;
+  List<({String id, String apiWindow, String title, int startHour, int startMinute})>
+      branchTimeSlots = [];
+  Set<String> branchHolidayDates = {};
 
   CustomerSession? _activeSession;
   String? _activeSessionBrandId;
@@ -625,6 +703,12 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     await _loadAddressesForCustomer();
   }
 
+  String _addressKey(SavedAddress a) {
+    final line = a.text('addressLine').trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final pin = a.text('pincode').trim();
+    return '$line|$pin';
+  }
+
   Future<void> _loadAddressesForCustomer() async {
     final s = _activeSession;
     if (s == null) return;
@@ -638,8 +722,17 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       final matching = list
           .where((a) => a.text('pincode').trim() == _pincode)
           .toList();
-      final usable = matching.isNotEmpty ? matching : list;
+      final source = matching.isNotEmpty ? matching : list;
+      final seen = <String>{};
+      final usable = <SavedAddress>[];
+      for (final a in source) {
+        final key = _addressKey(a);
+        if (seen.add(key)) {
+          usable.add(a);
+        }
+      }
       setState(() {
+        _rawAddresses = source;
         savedAddresses = usable;
         if (usable.isNotEmpty) {
           selectedAddressId = usable.first.id;
@@ -652,6 +745,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     } catch (_) {
       if (mounted) {
         setState(() {
+          _rawAddresses = [];
           savedAddresses = [];
           selectedAddressId = 'new';
           step = _FlowStep.addNewAddress;
@@ -660,6 +754,95 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<void> _deleteSavedAddress(SavedAddress addr) async {
+    final s = _activeSession;
+    if (s == null || busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final key = _addressKey(addr);
+      final toDelete = _rawAddresses.where((a) => _addressKey(a) == key).toList();
+      if (toDelete.isEmpty) {
+        await widget.accounts.deleteAddress(s.token, addr.id);
+      } else {
+        for (final item in toDelete) {
+          await widget.accounts.deleteAddress(s.token, item.id);
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _rawAddresses.removeWhere((a) => _addressKey(a) == key);
+        savedAddresses.removeWhere((a) => _addressKey(a) == key);
+        if (savedAddresses.isEmpty) {
+          selectedAddressId = 'new';
+          step = _FlowStep.addNewAddress;
+        } else if (!savedAddresses.any((a) => a.id == selectedAddressId)) {
+          selectedAddressId = savedAddresses.first.id;
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = failureMessage(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _loadBranchSlots() async {
+    final branch = selectedBranch;
+    if (branch == null) return;
+    setState(() => loadingSlots = true);
+    try {
+      final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
+      final uri = Uri.parse('$base/slots/booking-info').replace(
+        queryParameters: {
+          'pincode': _pincode,
+          'branchId': branch.id,
+        },
+      );
+      final resp = await widget.client
+          .get(uri)
+          .timeout(const Duration(seconds: 12));
+      if (!mounted || selectedBranch?.id != branch.id) return;
+      if (resp.statusCode == 200) {
+        final decoded = jsonDecode(resp.body);
+        if (decoded is Map) {
+          final rawSlots = decoded['timeSlots'];
+          final parsedSlots = <({
+            String id,
+            String apiWindow,
+            String title,
+            int startHour,
+            int startMinute,
+          })>[];
+          if (rawSlots is List) {
+            for (final raw in rawSlots) {
+              if (raw is String) {
+                final parsed = _parseSlotWindow(raw);
+                if (parsed != null) parsedSlots.add(parsed);
+              }
+            }
+          }
+          final rawHolidays = decoded['holidayDates'];
+          final holidays = <String>{};
+          if (rawHolidays is List) {
+            for (final h in rawHolidays) {
+              if (h is String && h.trim().isNotEmpty) holidays.add(h.trim());
+            }
+          }
+          setState(() {
+            branchTimeSlots = parsedSlots;
+            branchHolidayDates = holidays;
+            loadingSlots = false;
+          });
+          return;
+        }
+      }
+    } catch (_) {}
+    if (mounted) setState(() => loadingSlots = false);
   }
 
   void _confirmAddressSelection() {
@@ -691,6 +874,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       error = null;
       step = _FlowStep.scheduleService;
     });
+    _loadBranchSlots();
   }
 
   void _saveNewAddressToState() {
@@ -700,6 +884,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       error = null;
       step = _FlowStep.scheduleService;
     });
+    _loadBranchSlots();
   }
 
   String _pickupDateIso(String id) {
@@ -744,23 +929,32 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         final line = [house, street, city, _pincode]
             .where((p) => p.isNotEmpty)
             .join(', ');
-        await widget.accounts.saveAddress(s.token, {
-          'label': 'Home',
-          'addressLine': line,
-          'houseNo': house,
-          'streetArea': street,
-          'city': city,
-          'pincode': _pincode,
-          if (mapsController.text.trim().isNotEmpty)
-            'googleMapUrl': mapsController.text.trim(),
-        });
-        final refreshed = await widget.accounts.addresses(
-          s.token,
-          s.customer.id,
+        final targetKey =
+            '${line.toLowerCase().replaceAll(RegExp(r'\s+'), ' ')}|$_pincode';
+        final existing = savedAddresses.where(
+          (a) => _addressKey(a) == targetKey,
         );
-        addrId = refreshed.isNotEmpty ? refreshed.first.id : '';
-        if (addrId.isEmpty) {
-          throw const ApiException('Address could not be saved.');
+        if (existing.isNotEmpty) {
+          addrId = existing.first.id;
+        } else {
+          await widget.accounts.saveAddress(s.token, {
+            'label': 'Home',
+            'addressLine': line,
+            'houseNo': house,
+            'streetArea': street,
+            'city': city,
+            'pincode': _pincode,
+            if (mapsController.text.trim().isNotEmpty)
+              'googleMapUrl': mapsController.text.trim(),
+          });
+          final refreshed = await widget.accounts.addresses(
+            s.token,
+            s.customer.id,
+          );
+          addrId = refreshed.isNotEmpty ? refreshed.first.id : '';
+          if (addrId.isEmpty) {
+            throw const ApiException('Address could not be saved.');
+          }
         }
         final enteredName = nameController.text.trim();
         if (enteredName.isNotEmpty &&
@@ -776,12 +970,12 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       }
 
       final svc = _services.firstWhere((e) => e.$1 == selectedServiceId);
-      final slot = _timeSlots.firstWhere((e) => e.$1 == selectedTimeSlotId);
+      final slot = _resolvedSelectedSlot;
       final id = await widget.accounts.createOrder(
         s.token,
         addressId: addrId,
         pickupDate: _pickupDateIso(selectedPickupDateId),
-        timeWindow: slot.$2,
+        timeWindow: slot.apiWindow,
         selectedServices: [svc.$2],
         branchId: selectedBranch!.id,
       );
@@ -1884,6 +2078,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   }
 
   Widget _buildSavedAddress(BuildContext context) {
+    final brandPrimary = BrandColors.purple;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: neuRaised(false, radius: 24, depth: 6),
@@ -1893,49 +2088,100 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           Text('Pickup Address', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 6),
           Text(
-            "Select one of your saved addresses, or choose '+ Add New Address':",
-            style: TextStyle(fontSize: 14, color: mutedText(context)),
+            'Select a saved address, delete old ones, or add a new one:',
+            style: TextStyle(fontSize: 13.5, color: mutedText(context)),
           ),
-          const SizedBox(height: 18),
-          NeuField(
-            child: DropdownButtonFormField<String>(
-              key: const Key('flow-address-dropdown'),
-              initialValue: selectedAddressId,
-              isExpanded: true,
-              decoration: neuBareField.copyWith(labelText: 'Select Address'),
-              items: [
-                for (final addr in savedAddresses)
-                  DropdownMenuItem(
-                    value: addr.id,
-                    child: Text(
-                      addr.text('addressLine').isNotEmpty
-                          ? addr.text('addressLine')
-                          : 'Pincode: ${addr.text('pincode')}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
+          const SizedBox(height: 16),
+          for (final addr in savedAddresses) ...[
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: busy ? null : () => setState(() => selectedAddressId = addr.id),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+                decoration: BoxDecoration(
+                  color: selectedAddressId == addr.id
+                      ? Color.alphaBlend(
+                          brandPrimary.withValues(alpha: 0.08),
+                          Colors.white,
+                        )
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: selectedAddressId == addr.id
+                        ? brandPrimary
+                        : Bubbler.line,
+                    width: selectedAddressId == addr.id ? 1.5 : 1.0,
                   ),
-                const DropdownMenuItem(
-                  value: 'new',
-                  child: Text('+ Add New Address'),
                 ),
-              ],
-              onChanged: (val) {
-                if (val == null) return;
-                if (val == 'new') {
-                  setState(() {
-                    selectedAddressId = 'new';
-                    error = null;
-                    step = _FlowStep.addNewAddress;
-                  });
-                } else {
-                  setState(() => selectedAddressId = val);
-                }
-              },
+                child: Row(
+                  children: [
+                    Icon(
+                      selectedAddressId == addr.id
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                      size: 20,
+                      color: selectedAddressId == addr.id
+                          ? brandPrimary
+                          : mutedText(context),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            addr.text('addressLine').isNotEmpty
+                                ? addr.text('addressLine')
+                                : 'Pincode: ${addr.text('pincode')}',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (addr.text('pincode').isNotEmpty)
+                            Text(
+                              'Pincode: ${addr.text('pincode')}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: mutedText(context),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete address',
+                      onPressed: busy ? null : () => _deleteSavedAddress(addr),
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        size: 20,
+                        color: BrandColors.danger,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
+            const SizedBox(height: 10),
+          ],
+          OutlinedButton.icon(
+            key: const Key('flow-add-address-btn'),
+            onPressed: busy
+                ? null
+                : () => setState(() {
+                      selectedAddressId = 'new';
+                      error = null;
+                      step = _FlowStep.addNewAddress;
+                    }),
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: const Text('Add New Address'),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           _FlowButton(
             buttonKey: const Key('flow-continue-schedule'),
+            busy: busy,
             onPressed: _confirmAddressSelection,
             child: const Text('Continue to Schedule'),
           ),
@@ -2061,8 +2307,8 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     }
     final availableSlots = _slotsForDate(selectedPickupDateId);
     if (availableSlots.isNotEmpty &&
-        !availableSlots.any((s) => s.$1 == selectedTimeSlotId)) {
-      selectedTimeSlotId = availableSlots.first.$1;
+        !availableSlots.any((s) => s.id == selectedTimeSlotId)) {
+      selectedTimeSlotId = availableSlots.first.id;
     }
 
     return Container(
@@ -2071,9 +2317,21 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Service & Schedule',
-            style: Theme.of(context).textTheme.titleLarge,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Service & Schedule',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              if (loadingSlots)
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
           ),
           const SizedBox(height: 16),
           NeuField(
@@ -2093,7 +2351,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           const SizedBox(height: 14),
           NeuField(
             child: DropdownButtonFormField<String>(
-              key: ValueKey('flow-date-$todayHasSlots'),
+              key: ValueKey('flow-date-$todayHasSlots-${branchHolidayDates.length}'),
               initialValue: selectedPickupDateId,
               isExpanded: true,
               decoration: neuBareField.copyWith(labelText: 'Pickup Date'),
@@ -2118,8 +2376,8 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                 setState(() {
                   selectedPickupDateId = v;
                   if (nextSlots.isNotEmpty &&
-                      !nextSlots.any((s) => s.$1 == selectedTimeSlotId)) {
-                    selectedTimeSlotId = nextSlots.first.$1;
+                      !nextSlots.any((s) => s.id == selectedTimeSlotId)) {
+                    selectedTimeSlotId = nextSlots.first.id;
                   }
                 });
               },
@@ -2128,12 +2386,16 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           const SizedBox(height: 14),
           NeuField(
             child: DropdownButtonFormField<String>(
-              key: ValueKey('flow-slot-$selectedPickupDateId'),
+              key: ValueKey(
+                'flow-slot-$selectedPickupDateId-${availableSlots.length}-${availableSlots.isNotEmpty ? availableSlots.first.id : ''}',
+              ),
               initialValue: selectedTimeSlotId,
               isExpanded: true,
               decoration: neuBareField.copyWith(labelText: 'Time Window'),
               items: availableSlots
-                  .map((s) => DropdownMenuItem(value: s.$1, child: Text(s.$3)))
+                  .map(
+                    (s) => DropdownMenuItem(value: s.id, child: Text(s.title)),
+                  )
                   .toList(),
               onChanged: (v) {
                 if (v != null) setState(() => selectedTimeSlotId = v);
@@ -2156,7 +2418,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
 
   Widget _buildConfirmBooking(BuildContext context) {
     final svc = _services.firstWhere((e) => e.$1 == selectedServiceId);
-    final slot = _timeSlots.firstWhere((e) => e.$1 == selectedTimeSlotId);
+    final slot = _resolvedSelectedSlot;
     final customerName = nameController.text.trim().isNotEmpty
         ? nameController.text.trim()
         : (_activeSession?.customer.name?.trim() ?? 'Customer');
@@ -2183,7 +2445,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           _overviewRow('Selected Service', svc.$3),
           _overviewRow(
             'Pickup Schedule',
-            '${_pickupDateLabel(selectedPickupDateId)}\n${slot.$3}',
+            '${_pickupDateLabel(selectedPickupDateId)}\n${slot.title}',
           ),
           const SizedBox(height: 10),
           CheckboxListTile(
