@@ -792,16 +792,20 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       error = null;
       switch (step) {
         case _FlowStep.selectBrandBranch:
+        case _FlowStep.selectSavedAddress:
           step = _FlowStep.enterPincode;
           selectedBrand = null;
           selectedBranch = null;
           BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
-        case _FlowStep.selectSavedAddress:
-          step = _FlowStep.selectBrandBranch;
         case _FlowStep.addNewAddress:
-          step = savedAddresses.isNotEmpty
-              ? _FlowStep.selectSavedAddress
-              : _FlowStep.selectBrandBranch;
+          if (savedAddresses.isNotEmpty) {
+            step = _FlowStep.selectSavedAddress;
+          } else {
+            step = _FlowStep.enterPincode;
+            selectedBrand = null;
+            selectedBranch = null;
+            BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+          }
         case _FlowStep.scheduleService:
           step = selectedAddressId == 'new'
               ? _FlowStep.addNewAddress
@@ -1114,13 +1118,128 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       _applyBrandSelection(brand);
     });
     if (brand.servingBranches.length > 1) {
-      setState(() {
-        step = _FlowStep.selectBrandBranch;
-      });
-      await _loadBranchCommonItems(brand, brand.servingBranches.first);
-    } else {
-      await _continueToAddress();
+      final chosen = await _showBranchPickerSheet(brand);
+      if (!mounted || chosen == null) {
+        setState(() {
+          selectedBrand = null;
+          selectedBranch = null;
+          BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+        });
+        widget.onBrandColorChanged?.call();
+        return;
+      }
+      setState(() => selectedBranch = chosen);
     }
+    await _continueToAddress();
+  }
+
+  Future<Branch?> _showBranchPickerSheet(_ServingBrandOption brand) {
+    final brandPrimary =
+        parseHexColor(brand.brand.primaryColor) ?? const Color(0xFF5C2786);
+    final onBrandPrimary =
+        brandPrimary.computeLuminance() < 0.5 ? Colors.white : Bubbler.ink;
+    return showModalBottomSheet<Branch>(
+      context: context,
+      backgroundColor: Bubbler.cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: BrandMark(
+                      url: brand.info.displayLogo,
+                      name: brand.info.name,
+                      size: 32,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Select Branch',
+                          style: Theme.of(ctx).textTheme.titleLarge,
+                        ),
+                        Text(
+                          '${brand.info.name} · $_pincode',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: mutedText(ctx),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              for (final b in brand.servingBranches) ...[
+                InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => Navigator.of(ctx).pop(b),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: brandPrimary.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: brandPrimary,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            Icons.storefront_rounded,
+                            size: 18,
+                            color: onBrandPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            b.name,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 15,
+                          color: brandPrimary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildEnterPincode(BuildContext context) {
