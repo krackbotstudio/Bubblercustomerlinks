@@ -843,8 +843,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         child: Theme(
           data: customerTheme(false),
           child: Scaffold(
-            body: DecoratedBox(
-              decoration: pageBackdrop(false),
+            body: BrandBackdrop(
               child: SafeArea(
                 child: Center(
                   child: ConstrainedBox(

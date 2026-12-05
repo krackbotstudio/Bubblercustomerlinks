@@ -13,6 +13,7 @@ import 'brand_api.dart';
 import 'catalog.dart';
 import 'customer_api.dart';
 import 'geo_label.dart';
+import 'login_screen.dart';
 import 'orders_screen.dart';
 
 class _BrandOnlyCustomerApi extends CustomerApi {
@@ -391,188 +392,291 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
         child: Text(label),
       );
 
+  Widget _featurePill(IconData icon, String label) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: const Color(0xFFFFC20E).withValues(alpha: 0.45),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFFFC20E).withValues(alpha: 0.14),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: Bubbler.ink),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: Bubbler.ink,
+              ),
+            ),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final otpSent = _requestId != null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.showBrandHero) ...[
-          Center(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: const BrandMark(
-                url: 'assets/bubbler-logo.jpg',
-                name: 'Bubbler',
-                size: 72,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Bubbler',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 14),
+          child: child,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.showBrandHero) ...[
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(0xFFFFC20E).withValues(alpha: 0.35),
+                      const Color(0xFFFFC20E).withValues(alpha: 0.0),
+                    ],
+                  ),
                 ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Sign in with your mobile number',
-            style: TextStyle(fontSize: 13.5, color: mutedText(context)),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 20),
-        ],
-        if (_error != null) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: BrandColors.danger.withValues(alpha: .08),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: BrandColors.danger.withValues(alpha: .25),
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFFFC20E).withValues(alpha: 0.32),
+                        blurRadius: 24,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: const BrandMark(
+                      url: 'assets/bubbler-logo.jpg',
+                      name: 'Bubbler',
+                      size: 74,
+                    ),
+                  ),
+                ),
               ),
             ),
-            child: Text(
-              _error!,
-              style: const TextStyle(
-                color: BrandColors.danger,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+            const SizedBox(height: 14),
+            Text(
+              'Bubbler',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                  ),
+              textAlign: TextAlign.center,
             ),
-          ),
-        ],
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: neuRaised(false, radius: 22, depth: 5),
-          child: Form(
-            key: _phoneFormKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            const SizedBox(height: 4),
+            Text(
+              'Fresh laundry & dry clean, picked up at your door',
+              style: TextStyle(fontSize: 13.5, color: mutedText(context)),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                Text(
-                  otpSent ? 'Enter 6-digit OTP' : 'Verify mobile number',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  otpSent
-                      ? 'Sent to ${normalizeIndianPhone(_phoneController.text.trim())}'
-                      : 'Enter your 10-digit mobile number to receive a Bubbler OTP.',
-                  style: TextStyle(fontSize: 13.5, color: mutedText(context)),
-                ),
-                const SizedBox(height: 16),
-                NeuField(
-                  child: TextFormField(
-                    key: const Key('bubbler-phone-input'),
-                    controller: _phoneController,
-                    enabled: !otpSent,
-                    keyboardType: TextInputType.phone,
-                    maxLength: 10,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: neuBareField.copyWith(
-                      labelText: 'Mobile number',
-                      prefixText: '+91 ',
-                      counterText: '',
-                    ),
-                    validator: (v) {
-                      final d = v?.trim() ?? '';
-                      return RegExp(r'^[6-9]\d{9}$').hasMatch(d)
-                          ? null
-                          : 'Enter a valid 10-digit mobile number.';
-                    },
-                  ),
-                ),
-                if (otpSent) ...[
-                  const SizedBox(height: 14),
-                  NeuField(
-                    child: TextFormField(
-                      key: const Key('bubbler-otp-input'),
-                      controller: _otpController,
-                      autofocus: true,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: neuBareField.copyWith(
-                        labelText: '6-digit OTP',
-                        counterText: '',
-                      ),
-                    ),
-                  ),
-                ] else ...[
-                  const SizedBox(height: 10),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _policyLink('Terms & Conditions', _termsUrl),
-                      const Text(
-                        '·',
-                        style: TextStyle(color: BrandColors.muted),
-                      ),
-                      _policyLink('Privacy Policy', _privacyUrl),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 16),
-                FilledButton(
-                  key: const Key('bubbler-otp-submit'),
-                  onPressed: otpSent
-                      ? (_verifyingOtp ? null : _verifyOtp)
-                      : (_sendingOtp ? null : _requestOtp),
-                  child: (_sendingOtp || _verifyingOtp)
-                      ? SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: BrandColors.primaryTextOnPrimary,
-                          ),
-                        )
-                      : Text(
-                          otpSent
-                              ? widget.verifyButtonLabel
-                              : 'Accept & Send OTP',
-                        ),
-                ),
-                if (otpSent) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      TextButton(
-                        onPressed: _sendingOtp || _verifyingOtp
-                            ? null
-                            : () => setState(() {
-                                  _requestId = null;
-                                  _otpController.clear();
-                                  _error = null;
-                                }),
-                        child: const Text('Change number'),
-                      ),
-                      TextButton(
-                        onPressed:
-                            (_resendCooldown > 0 || _sendingOtp)
-                                ? null
-                                : _requestOtp,
-                        child: Text(
-                          _resendCooldown > 0
-                              ? 'Resend in ${_resendCooldown}s'
-                              : 'Resend OTP',
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                _featurePill(Icons.storefront_rounded, 'Top Local Brands'),
+                _featurePill(Icons.local_shipping_outlined, 'Live Tracking'),
+                _featurePill(Icons.verified_user_outlined, 'Instant OTP'),
               ],
             ),
+            const SizedBox(height: 20),
+          ],
+          if (_error != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: BrandColors.danger.withValues(alpha: .08),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: BrandColors.danger.withValues(alpha: .25),
+                ),
+              ),
+              child: Text(
+                _error!,
+                style: const TextStyle(
+                  color: BrandColors.danger,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: neuRaised(false, radius: 24, depth: 6),
+            child: Form(
+              key: _phoneFormKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    otpSent ? 'Enter 6-digit OTP' : 'Get started',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    otpSent
+                        ? 'We sent a verification code to ${normalizeIndianPhone(_phoneController.text.trim())}'
+                        : 'Enter your mobile number to browse brands & track all orders.',
+                    style: TextStyle(fontSize: 13.5, color: mutedText(context)),
+                  ),
+                  const SizedBox(height: 16),
+                  NeuField(
+                    child: TextFormField(
+                      key: const Key('bubbler-phone-input'),
+                      controller: _phoneController,
+                      enabled: !otpSent,
+                      keyboardType: TextInputType.phone,
+                      maxLength: 10,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: neuBareField.copyWith(
+                        labelText: 'Mobile number',
+                        prefixIcon: const Icon(
+                          Icons.phone_android_rounded,
+                          size: 19,
+                        ),
+                        prefixText: '+91 ',
+                        counterText: '',
+                      ),
+                      validator: (v) {
+                        final d = v?.trim() ?? '';
+                        return RegExp(r'^[6-9]\d{9}$').hasMatch(d)
+                            ? null
+                            : 'Enter a valid 10-digit mobile number.';
+                      },
+                    ),
+                  ),
+                  if (otpSent) ...[
+                    const SizedBox(height: 14),
+                    NeuField(
+                      child: TextFormField(
+                        key: const Key('bubbler-otp-input'),
+                        controller: _otpController,
+                        autofocus: true,
+                        keyboardType: TextInputType.number,
+                        maxLength: 6,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 8,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: neuBareField.copyWith(
+                          labelText: '6-digit OTP',
+                          counterText: '',
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _policyLink('Terms & Conditions', _termsUrl),
+                        const Text(
+                          '·',
+                          style: TextStyle(color: BrandColors.muted),
+                        ),
+                        _policyLink('Privacy Policy', _privacyUrl),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    key: const Key('bubbler-otp-submit'),
+                    onPressed: otpSent
+                        ? (_verifyingOtp ? null : _verifyOtp)
+                        : (_sendingOtp ? null : _requestOtp),
+                    child: (_sendingOtp || _verifyingOtp)
+                        ? SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: BrandColors.primaryTextOnPrimary,
+                            ),
+                          )
+                        : Text(
+                            otpSent
+                                ? widget.verifyButtonLabel
+                                : 'Accept & Send OTP',
+                          ),
+                  ),
+                  if (otpSent) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextButton(
+                          onPressed: _sendingOtp || _verifyingOtp
+                              ? null
+                              : () => setState(() {
+                                    _requestId = null;
+                                    _otpController.clear();
+                                    _error = null;
+                                  }),
+                          child: const Text('Change number'),
+                        ),
+                        TextButton(
+                          onPressed:
+                              (_resendCooldown > 0 || _sendingOtp)
+                                  ? null
+                                  : _requestOtp,
+                          child: Text(
+                            _resendCooldown > 0
+                                ? 'Resend in ${_resendCooldown}s'
+                                : 'Resend OTP',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ],
+          if (widget.showBrandHero) ...[
+            const SizedBox(height: 24),
+            const StudioCredit(),
+          ],
+        ],
+      ),
     );
   }
 }
