@@ -2589,6 +2589,24 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     );
   }
 
+  void _goToBubblerHome() {
+    setState(() {
+      step = _FlowStep.enterPincode;
+      selectedBrand = null;
+      selectedBranch = null;
+      editingAddressId = null;
+      termsAccepted = false;
+      createdOrderId = '';
+      error = null;
+      BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+    });
+    updateBrowserBranding('Bubbler', null);
+    widget.onBrandColorChanged?.call();
+    if (_pincode.isNotEmpty) {
+      _loadAreaCommonItems(_pincode);
+    }
+  }
+
   Widget _buildCompleted(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(24),
@@ -2617,28 +2635,17 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           ),
           const SizedBox(height: 20),
           _FlowButton(
-            onPressed: () {
-              if (selectedBrand != null) {
-                widget.onOpenBrand(
-                  selectedBrand!.brand,
-                  selectedBrand!.info,
-                  initialTab: 2,
-                );
+            onPressed: () async {
+              await _openTrackOrders();
+              if (mounted && step == _FlowStep.completed) {
+                _goToBubblerHome();
               }
             },
             child: const Text('View My Orders'),
           ),
           const SizedBox(height: 10),
           TextButton(
-            onPressed: () {
-              if (selectedBrand != null) {
-                widget.onOpenBrand(
-                  selectedBrand!.brand,
-                  selectedBrand!.info,
-                  initialTab: 0,
-                );
-              }
-            },
+            onPressed: _goToBubblerHome,
             child: const Text('Go to Home'),
           ),
         ],
