@@ -275,23 +275,42 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
           )
           .timeout(const Duration(seconds: 15));
 
-      if (resp.statusCode == 400 && widget.brands.isNotEmpty) {
-        final fallbackCode = widget.brands.first.brand.code;
-        _usedFallbackBrandCode = fallbackCode;
-        resp = await widget.client
-            .post(
-              uri,
-              headers: {
-                'Content-Type': 'application/json',
-                'X-Brand-Code': fallbackCode,
-                'x-portal-slug': fallbackCode,
-              },
-              body: jsonEncode({
-                'phone': canonical,
-                'brandCode': fallbackCode,
-              }),
-            )
-            .timeout(const Duration(seconds: 15));
+      if (resp.statusCode == 400) {
+        var fallbackCode = '';
+        if (widget.brands.isNotEmpty) {
+          final demo = widget.brands.where(
+            (b) => b.brand.code.toLowerCase() == 'bubbler-demo',
+          );
+          fallbackCode = demo.isNotEmpty
+              ? demo.first.brand.code
+              : widget.brands.first.brand.code;
+        } else {
+          try {
+            final all = await BrandApi(widget.client).loadAllBrands();
+            if (all.isNotEmpty) {
+              final demo = all.where(
+                (b) => b.code.toLowerCase() == 'bubbler-demo',
+              );
+              fallbackCode = demo.isNotEmpty ? demo.first.code : all.first.code;
+            }
+          } catch (_) {}
+        }
+        if (fallbackCode.isNotEmpty) {
+          _usedFallbackBrandCode = fallbackCode;
+          resp = await widget.client
+              .post(
+                uri,
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-Brand-Code': fallbackCode,
+                },
+                body: jsonEncode({
+                  'phone': canonical,
+                  'brandCode': fallbackCode,
+                }),
+              )
+              .timeout(const Duration(seconds: 15));
+        }
       }
 
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
@@ -300,6 +319,10 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
           final body = jsonDecode(resp.body);
           if (body is Map && body['message'] is String) {
             msg = body['message'] as String;
+          } else if (body is Map &&
+              body['error'] is Map &&
+              body['error']['message'] is String) {
+            msg = body['error']['message'] as String;
           }
         } catch (_) {}
         throw ApiException(msg, resp.statusCode);
@@ -340,10 +363,8 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
       final uri = Uri.parse('$base/auth/customer/otp/verify');
       final headers = <String, String>{
         'Content-Type': 'application/json',
-        if (_usedFallbackBrandCode != null) ...{
+        if (_usedFallbackBrandCode != null)
           'X-Brand-Code': _usedFallbackBrandCode!,
-          'x-portal-slug': _usedFallbackBrandCode!,
-        },
       };
       final body = <String, dynamic>{
         'phone': canonical,
@@ -362,6 +383,10 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
           final parsed = jsonDecode(resp.body);
           if (parsed is Map && parsed['message'] is String) {
             msg = parsed['message'] as String;
+          } else if (parsed is Map &&
+              parsed['error'] is Map &&
+              parsed['error']['message'] is String) {
+            msg = parsed['error']['message'] as String;
           }
         } catch (_) {}
         throw ApiException(msg, resp.statusCode);
