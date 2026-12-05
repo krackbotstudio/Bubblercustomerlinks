@@ -1854,6 +1854,28 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
               padding: const EdgeInsets.only(bottom: 14),
               child: NeuField(
                 child: TextFormField(
+                  key: const Key('flow-address-pincode'),
+                  controller: pincodeController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: neuBareField.copyWith(
+                    labelText: 'Pincode (6 digits)',
+                    counterText: '',
+                  ),
+                  validator: (v) {
+                    final pin = v?.trim() ?? '';
+                    return RegExp(r'^[1-9]\d{5}$').hasMatch(pin)
+                        ? null
+                        : 'Enter a valid 6-digit pincode.';
+                  },
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: NeuField(
+                child: TextFormField(
                   key: const Key('flow-maps'),
                   controller: mapsController,
                   decoration: neuBareField.copyWith(
