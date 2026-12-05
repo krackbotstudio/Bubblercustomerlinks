@@ -12,6 +12,7 @@ import 'auth.dart';
 import 'brand_api.dart';
 import 'catalog.dart';
 import 'customer_api.dart';
+import 'geo_label.dart';
 import 'orders_screen.dart';
 
 class _BrandOnlyCustomerApi extends CustomerApi {
@@ -189,54 +190,43 @@ Future<List<BubblerBrandOrder>> fetchAllBrandOrders(
   return all;
 }
 
-class BubblerAllOrdersPage extends StatefulWidget {
+class BubblerPhoneVerifyView extends StatefulWidget {
   final http.Client client;
-  final AccountApi accounts;
-  final String? initialVerifiedPhone;
   final List<({PublicBrandSummary brand, BrandInfo info})> brands;
-  final ValueChanged<String?> onPhoneChanged;
+  final ValueChanged<String> onVerified;
+  final bool showBrandHero;
+  final String verifyButtonLabel;
 
-  const BubblerAllOrdersPage({
+  const BubblerPhoneVerifyView({
     super.key,
     required this.client,
-    required this.accounts,
-    required this.initialVerifiedPhone,
     required this.brands,
-    required this.onPhoneChanged,
+    required this.onVerified,
+    this.showBrandHero = true,
+    this.verifyButtonLabel = 'Verify & Continue',
   });
 
   @override
-  State<BubblerAllOrdersPage> createState() => _BubblerAllOrdersPageState();
+  State<BubblerPhoneVerifyView> createState() => _BubblerPhoneVerifyViewState();
 }
 
-class _BubblerAllOrdersPageState extends State<BubblerAllOrdersPage> {
-  static const _bubblerPrimaryHex = '#FFC20E';
+class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
+  static const _termsUrl =
+      'https://www.bubbler.tectangle.com/terms-and-conditions';
+  static const _privacyUrl =
+      'https://www.bubbler.tectangle.com/privacy-policy';
 
   final _phoneFormKey = GlobalKey<FormState>();
   final _phoneController = TextEditingController();
   final _otpController = TextEditingController();
 
-  String? _verifiedPhone;
   String? _requestId;
   String? _usedFallbackBrandCode;
   bool _sendingOtp = false;
   bool _verifyingOtp = false;
-  bool _loadingOrders = false;
   String? _error;
   int _resendCooldown = 0;
   Timer? _timer;
-
-  List<BubblerBrandOrder> _orders = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _verifiedPhone = widget.initialVerifiedPhone;
-    BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
-    if (_verifiedPhone != null) {
-      _loadOrders();
-    }
-  }
 
   @override
   void dispose() {
@@ -378,15 +368,251 @@ class _BubblerAllOrdersPageState extends State<BubblerAllOrdersPage> {
 
       if (!mounted) return;
       _timer?.cancel();
-      widget.onPhoneChanged(canonical);
-      setState(() {
-        _verifiedPhone = canonical;
-      });
-      await _loadOrders();
+      widget.onVerified(canonical);
     } catch (e) {
       if (mounted) setState(() => _error = failureMessage(e));
     } finally {
       if (mounted) setState(() => _verifyingOtp = false);
+    }
+  }
+
+  Widget _policyLink(String label, String url) => TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: Bubbler.ink,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          textStyle: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        onPressed: () => openExternalUrl(url),
+        child: Text(label),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final otpSent = _requestId != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.showBrandHero) ...[
+          Center(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: const BrandMark(
+                url: 'assets/bubbler-logo.jpg',
+                name: 'Bubbler',
+                size: 72,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Bubbler',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Sign in with your mobile number',
+            style: TextStyle(fontSize: 13.5, color: mutedText(context)),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 20),
+        ],
+        if (_error != null) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: BrandColors.danger.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: BrandColors.danger.withValues(alpha: .25),
+              ),
+            ),
+            child: Text(
+              _error!,
+              style: const TextStyle(
+                color: BrandColors.danger,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: neuRaised(false, radius: 22, depth: 5),
+          child: Form(
+            key: _phoneFormKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  otpSent ? 'Enter 6-digit OTP' : 'Verify mobile number',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  otpSent
+                      ? 'Sent to ${normalizeIndianPhone(_phoneController.text.trim())}'
+                      : 'Enter your 10-digit mobile number to receive a Bubbler OTP.',
+                  style: TextStyle(fontSize: 13.5, color: mutedText(context)),
+                ),
+                const SizedBox(height: 16),
+                NeuField(
+                  child: TextFormField(
+                    key: const Key('bubbler-phone-input'),
+                    controller: _phoneController,
+                    enabled: !otpSent,
+                    keyboardType: TextInputType.phone,
+                    maxLength: 10,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: neuBareField.copyWith(
+                      labelText: 'Mobile number',
+                      prefixText: '+91 ',
+                      counterText: '',
+                    ),
+                    validator: (v) {
+                      final d = v?.trim() ?? '';
+                      return RegExp(r'^[6-9]\d{9}$').hasMatch(d)
+                          ? null
+                          : 'Enter a valid 10-digit mobile number.';
+                    },
+                  ),
+                ),
+                if (otpSent) ...[
+                  const SizedBox(height: 14),
+                  NeuField(
+                    child: TextFormField(
+                      key: const Key('bubbler-otp-input'),
+                      controller: _otpController,
+                      autofocus: true,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: neuBareField.copyWith(
+                        labelText: '6-digit OTP',
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _policyLink('Terms & Conditions', _termsUrl),
+                      const Text(
+                        '·',
+                        style: TextStyle(color: BrandColors.muted),
+                      ),
+                      _policyLink('Privacy Policy', _privacyUrl),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  key: const Key('bubbler-otp-submit'),
+                  onPressed: otpSent
+                      ? (_verifyingOtp ? null : _verifyOtp)
+                      : (_sendingOtp ? null : _requestOtp),
+                  child: (_sendingOtp || _verifyingOtp)
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: BrandColors.primaryTextOnPrimary,
+                          ),
+                        )
+                      : Text(
+                          otpSent
+                              ? widget.verifyButtonLabel
+                              : 'Accept & Send OTP',
+                        ),
+                ),
+                if (otpSent) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      TextButton(
+                        onPressed: _sendingOtp || _verifyingOtp
+                            ? null
+                            : () => setState(() {
+                                  _requestId = null;
+                                  _otpController.clear();
+                                  _error = null;
+                                }),
+                        child: const Text('Change number'),
+                      ),
+                      TextButton(
+                        onPressed:
+                            (_resendCooldown > 0 || _sendingOtp)
+                                ? null
+                                : _requestOtp,
+                        child: Text(
+                          _resendCooldown > 0
+                              ? 'Resend in ${_resendCooldown}s'
+                              : 'Resend OTP',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class BubblerAllOrdersPage extends StatefulWidget {
+  final http.Client client;
+  final AccountApi accounts;
+  final String? initialVerifiedPhone;
+  final List<({PublicBrandSummary brand, BrandInfo info})> brands;
+  final ValueChanged<String?> onPhoneChanged;
+
+  const BubblerAllOrdersPage({
+    super.key,
+    required this.client,
+    required this.accounts,
+    required this.initialVerifiedPhone,
+    required this.brands,
+    required this.onPhoneChanged,
+  });
+
+  @override
+  State<BubblerAllOrdersPage> createState() => _BubblerAllOrdersPageState();
+}
+
+class _BubblerAllOrdersPageState extends State<BubblerAllOrdersPage> {
+  static const _bubblerPrimaryHex = '#FFC20E';
+
+  String? _verifiedPhone;
+  bool _loadingOrders = false;
+  String? _error;
+
+  List<BubblerBrandOrder> _orders = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _verifiedPhone = widget.initialVerifiedPhone;
+    BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+    if (_verifiedPhone != null) {
+      _loadOrders();
     }
   }
 
@@ -505,12 +731,9 @@ class _BubblerAllOrdersPageState extends State<BubblerAllOrdersPage> {
                                     key: const Key('orders-change-phone'),
                                     borderRadius: BorderRadius.circular(8),
                                     onTap: () {
-                                      _timer?.cancel();
                                       widget.onPhoneChanged(null);
                                       setState(() {
                                         _verifiedPhone = null;
-                                        _requestId = null;
-                                        _otpController.clear();
                                         _orders = [];
                                         _error = null;
                                       });
@@ -594,116 +817,19 @@ class _BubblerAllOrdersPageState extends State<BubblerAllOrdersPage> {
   }
 
   Widget _buildPhoneVerifyBody(BuildContext context) {
-    final otpSent = _requestId != null;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: neuRaised(false, radius: 22, depth: 5),
-          child: Form(
-            key: _phoneFormKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  otpSent ? 'Enter 6-digit OTP' : 'Track your orders',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  otpSent
-                      ? 'Sent to ${normalizeIndianPhone(_phoneController.text.trim())}'
-                      : 'Verify your mobile number once to view and track orders across all Bubbler brands.',
-                  style: TextStyle(fontSize: 13.5, color: mutedText(context)),
-                ),
-                const SizedBox(height: 16),
-                NeuField(
-                  child: TextFormField(
-                    controller: _phoneController,
-                    enabled: !otpSent,
-                    keyboardType: TextInputType.phone,
-                    maxLength: 10,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: neuBareField.copyWith(
-                      labelText: 'Mobile number',
-                      prefixText: '+91 ',
-                      counterText: '',
-                    ),
-                    validator: (v) {
-                      final d = v?.trim() ?? '';
-                      return RegExp(r'^[6-9]\d{9}$').hasMatch(d)
-                          ? null
-                          : 'Enter a valid 10-digit mobile number.';
-                    },
-                  ),
-                ),
-                if (otpSent) ...[
-                  const SizedBox(height: 14),
-                  NeuField(
-                    child: TextFormField(
-                      controller: _otpController,
-                      autofocus: true,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: neuBareField.copyWith(
-                        labelText: '6-digit OTP',
-                        counterText: '',
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: otpSent
-                      ? (_verifyingOtp ? null : _verifyOtp)
-                      : (_sendingOtp ? null : _requestOtp),
-                  child: (_sendingOtp || _verifyingOtp)
-                      ? SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: BrandColors.primaryTextOnPrimary,
-                          ),
-                        )
-                      : Text(
-                          otpSent ? 'Verify & View Orders' : 'Send OTP',
-                        ),
-                ),
-                if (otpSent) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      TextButton(
-                        onPressed: _sendingOtp || _verifyingOtp
-                            ? null
-                            : () => setState(() {
-                                  _requestId = null;
-                                  _otpController.clear();
-                                  _error = null;
-                                }),
-                        child: const Text('Change number'),
-                      ),
-                      TextButton(
-                        onPressed:
-                            (_resendCooldown > 0 || _sendingOtp)
-                                ? null
-                                : _requestOtp,
-                        child: Text(
-                          _resendCooldown > 0
-                              ? 'Resend in ${_resendCooldown}s'
-                              : 'Resend OTP',
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
+        BubblerPhoneVerifyView(
+          client: widget.client,
+          brands: widget.brands,
+          showBrandHero: false,
+          verifyButtonLabel: 'Verify & View Orders',
+          onVerified: (canonical) {
+            widget.onPhoneChanged(canonical);
+            setState(() => _verifiedPhone = canonical);
+            _loadOrders();
+          },
         ),
       ],
     );

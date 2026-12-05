@@ -27,6 +27,23 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getCurrentLocation" -> getCurrentLocation(result)
+                    "openUrl" -> {
+                        val url = call.argument<String>("url")
+                        if (!url.isNullOrBlank()) {
+                            try {
+                                val intent = android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(url)
+                                )
+                                startActivity(intent)
+                                result.success(true)
+                            } catch (e: Exception) {
+                                result.error("OPEN_URL_FAILED", e.message, null)
+                            }
+                        } else {
+                            result.error("INVALID_URL", "Missing URL", null)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

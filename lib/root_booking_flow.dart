@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_data.dart';
 import 'account_widgets.dart';
@@ -160,6 +161,9 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   CustomerSession? _activeSession;
   String? _activeSessionBrandId;
   String? verifiedPhone;
+  bool _checkingSavedPhone = false;
+
+  static const _verifiedPhonePrefKey = 'bubbler_verified_phone';
 
   @override
   void initState() {
@@ -174,15 +178,55 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     }
     BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
     _ensureAllBrandInfos();
+    if (verifiedPhone == null) {
+      _checkingSavedPhone = true;
+      _restoreVerifiedPhone();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (selectedBrand == null) {
         widget.onBrandColorChanged?.call();
       }
-      if (step == _FlowStep.enterPincode && _pincode.isEmpty) {
+      if (verifiedPhone != null &&
+          step == _FlowStep.enterPincode &&
+          _pincode.isEmpty) {
         _detectPincodeViaGps(silent: true);
       }
     });
+  }
+
+  Future<void> _restoreVerifiedPhone() async {
+    String? saved;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_verifiedPhonePrefKey)?.trim();
+      if (raw != null && raw.isNotEmpty) {
+        saved = raw;
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      if (saved != null && verifiedPhone == null) {
+        verifiedPhone = saved;
+      }
+      _checkingSavedPhone = false;
+    });
+    if (verifiedPhone != null &&
+        step == _FlowStep.enterPincode &&
+        _pincode.isEmpty) {
+      _detectPincodeViaGps(silent: true);
+    }
+  }
+
+  Future<void> _saveVerifiedPhone(String? phone) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (phone == null || phone.isEmpty) {
+        await prefs.remove(_verifiedPhonePrefKey);
+      } else {
+        await prefs.setString(_verifiedPhonePrefKey, phone);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -502,6 +546,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           initialVerifiedPhone: verifiedPhone,
           brands: brands,
           onPhoneChanged: (phone) {
+            _saveVerifiedPhone(phone);
             if (mounted) {
               setState(() {
                 verifiedPhone = phone;
@@ -778,6 +823,59 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
 
   @override
   Widget build(BuildContext context) {
+    if (_checkingSavedPhone) {
+      BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+      return Theme(
+        data: customerTheme(false),
+        child: Scaffold(
+          body: DecoratedBox(
+            decoration: pageBackdrop(false),
+            child: const Center(child: CircularProgressIndicator()),
+          ),
+        ),
+      );
+    }
+
+    if (verifiedPhone == null && !showLogin) {
+      BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+      return PopScope(
+        canPop: false,
+        child: Theme(
+          data: customerTheme(false),
+          child: Scaffold(
+            body: DecoratedBox(
+              decoration: pageBackdrop(false),
+              child: SafeArea(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 32, 20, 32),
+                      children: [
+                        BubblerPhoneVerifyView(
+                          client: widget.client,
+                          brands: _cachedAllBrandInfos ?? const [],
+                          showBrandHero: true,
+                          verifyButtonLabel: 'Verify & Continue',
+                          onVerified: (phone) {
+                            _saveVerifiedPhone(phone);
+                            setState(() => verifiedPhone = phone);
+                            if (_pincode.isEmpty) {
+                              _detectPincodeViaGps(silent: true);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     if (showLogin && selectedBrand != null) {
       return PopScope(
         canPop: false,

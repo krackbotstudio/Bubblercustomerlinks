@@ -39,6 +39,11 @@ Future<String?> detectCurrentPlace() async {
   }
 }
 
+/// Open an external URL in a new browser tab on web.
+Future<void> openExternalUrl(String url) async {
+  html.window.open(url, '_blank');
+}
+
 /// Browser GPS coordinates for the Add Address screen on web.
 Future<(double, double)> detectWebGpsCoordinates({
   bool highAccuracy = true,
