@@ -237,6 +237,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   List<SavedAddress> savedAddresses = [];
   List<SavedAddress> _rawAddresses = [];
   String selectedAddressId = 'new';
+  String? editingAddressId;
 
   String selectedServiceId = 'wash_fold';
   String selectedPickupDateId = 'today';
@@ -877,14 +878,94 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     _loadBranchSlots();
   }
 
-  void _saveNewAddressToState() {
-    if (!(_addressFormKey.currentState?.validate() ?? false)) return;
+  void _startEditAddress(SavedAddress addr) {
+    if (nameController.text.trim().isEmpty) {
+      nameController.text =
+          _activeSession?.customer.name?.trim().isNotEmpty == true
+              ? _activeSession!.customer.name!.trim()
+              : 'Customer';
+    }
+    houseController.text = addr.text('houseNo');
+    streetController.text = addr.text('streetArea').isNotEmpty
+        ? addr.text('streetArea')
+        : addr.text('addressLine');
+    cityController.text = addr.text('city');
+    if (addr.text('pincode').trim().isNotEmpty) {
+      pincodeController.text = addr.text('pincode').trim();
+    }
+    mapsController.text = addr.text('googleMapUrl');
     setState(() {
-      selectedAddressId = 'new';
+      editingAddressId = addr.id;
+      selectedAddressId = addr.id;
       error = null;
-      step = _FlowStep.scheduleService;
+      step = _FlowStep.addNewAddress;
     });
-    _loadBranchSlots();
+  }
+
+  Future<void> _saveNewAddressToState() async {
+    if (!(_addressFormKey.currentState?.validate() ?? false) || busy) return;
+    final editId = editingAddressId;
+    if (editId == null) {
+      setState(() {
+        selectedAddressId = 'new';
+        error = null;
+        step = _FlowStep.scheduleService;
+      });
+      _loadBranchSlots();
+      return;
+    }
+
+    final s = _activeSession;
+    if (s == null) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final house = houseController.text.trim();
+      final street = streetController.text.trim();
+      final city = cityController.text.trim();
+      final pin = _pincode;
+      final line = [house, street, city, pin]
+          .where((p) => p.isNotEmpty)
+          .join(', ');
+      await widget.accounts.saveAddress(
+        s.token,
+        {
+          'label': 'Home',
+          'addressLine': line,
+          'houseNo': house,
+          'streetArea': street,
+          'city': city,
+          'pincode': pin,
+          if (mapsController.text.trim().isNotEmpty)
+            'googleMapUrl': mapsController.text.trim(),
+        },
+        id: editId,
+      );
+      final refreshed = await widget.accounts.addresses(
+        s.token,
+        s.customer.id,
+      );
+      if (!mounted) return;
+      final seen = <String>{};
+      final deduped = <SavedAddress>[];
+      for (final a in refreshed) {
+        if (seen.add(_addressKey(a))) deduped.add(a);
+      }
+      setState(() {
+        _rawAddresses = refreshed;
+        savedAddresses = deduped;
+        selectedAddressId = editId;
+        editingAddressId = null;
+        step = _FlowStep.scheduleService;
+      });
+      _loadBranchSlots();
+    } catch (e) {
+      if (mounted) setState(() => error = failureMessage(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   String _pickupDateIso(String id) {
@@ -1148,7 +1229,8 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       _FlowStep.enterPincode => 'Bubbler',
       _FlowStep.selectBrandBranch => 'Select Brand & Branch',
       _FlowStep.selectSavedAddress => 'Saved Addresses',
-      _FlowStep.addNewAddress => 'New Pickup Address',
+      _FlowStep.addNewAddress =>
+        editingAddressId != null ? 'Edit Pickup Address' : 'New Pickup Address',
       _FlowStep.scheduleService => 'Service & Schedule',
       _FlowStep.confirmBooking => 'Confirm Booking',
       _FlowStep.completed => 'Booking Confirmed',
@@ -2152,7 +2234,18 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Edit address',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: busy ? null : () => _startEditAddress(addr),
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        size: 19,
+                        color: Bubbler.ink,
+                      ),
+                    ),
+                    IconButton(
                       tooltip: 'Delete address',
+                      visualDensity: VisualDensity.compact,
                       onPressed: busy ? null : () => _deleteSavedAddress(addr),
                       icon: const Icon(
                         Icons.delete_outline_rounded,
@@ -2171,6 +2264,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             onPressed: busy
                 ? null
                 : () => setState(() {
+                      editingAddressId = null;
                       selectedAddressId = 'new';
                       error = null;
                       step = _FlowStep.addNewAddress;
