@@ -1291,7 +1291,48 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                                   .headlineSmall
                                   ?.copyWith(fontSize: 20),
                             ),
-                            if (step != _FlowStep.enterPincode)
+                            if (step == _FlowStep.enterPincode &&
+                                verifiedPhone != null)
+                              InkWell(
+                                key: const Key('flow-home-change-phone'),
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () {
+                                  _saveVerifiedPhone(null);
+                                  setState(() {
+                                    verifiedPhone = null;
+                                    _activeSession = null;
+                                    _activeSessionBrandId = null;
+                                  });
+                                },
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      verifiedPhone!,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: mutedText(context),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    const Icon(
+                                      Icons.edit_outlined,
+                                      size: 12.5,
+                                      color: Bubbler.ink,
+                                    ),
+                                    const SizedBox(width: 2),
+                                    const Text(
+                                      'Change',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Bubbler.ink,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else if (step != _FlowStep.enterPincode)
                               Text(
                                 selectedBrand?.info.name ?? 'Bubbler',
                                 style: TextStyle(
