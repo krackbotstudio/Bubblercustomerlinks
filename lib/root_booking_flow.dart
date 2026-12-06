@@ -233,6 +233,8 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   Future<List<({PublicBrandSummary brand, BrandInfo info})>>? _brandCacheFuture;
   List<({_ServingBrandOption brand, Branch branch, List<CatalogItem> items})>
       areaBrandItems = [];
+  final Set<String> _requestedServicePincodes = {};
+  bool _sendingAreaRequest = false;
 
   List<SavedAddress> savedAddresses = [];
   List<SavedAddress> _rawAddresses = [];
@@ -591,6 +593,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           areaBrandItems = [];
           loadingItems = false;
         });
+        _sendAreaRequestToAllBrands(pin);
         return;
       }
       final loaded = await Future.wait(
@@ -619,6 +622,58 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       if (mounted && _lastPreviewPincode == pin) {
         setState(() => loadingItems = false);
       }
+    }
+  }
+
+  Future<void> _sendAreaRequestToAllBrands(String pin) async {
+    if (_requestedServicePincodes.contains(pin)) return;
+    _requestedServicePincodes.add(pin);
+    if (mounted) setState(() => _sendingAreaRequest = true);
+    try {
+      final brands = await _ensureAllBrandInfos();
+      final addressLine = (detectedLocationLabel != null &&
+              detectedLocationLabel!.isNotEmpty)
+          ? '$pin · $detectedLocationLabel'
+          : 'Service area request for $pin';
+      final phone = verifiedPhone?.trim();
+      final name = _activeSession?.customer.name?.trim();
+      await Future.wait(
+        brands.map((entry) async {
+          try {
+            final brand = entry.brand;
+            final base = (brand.isExternal
+                    ? brand.apiBaseUrl!
+                    : AppConfig.apiUrl)
+                .replaceFirst(RegExp(r'/+$'), '');
+            final uri = Uri.parse('$base/feedback/area-request');
+            final headers = <String, String>{
+              'Content-Type': 'application/json',
+              if (!brand.isExternal && brand.code.isNotEmpty) ...{
+                'X-Brand-Code': brand.code,
+                'x-portal-slug': brand.code,
+              },
+              if (!brand.isExternal && brand.id.isNotEmpty)
+                'X-Brand-Id': brand.id,
+            };
+            final body = <String, dynamic>{
+              'pincode': pin,
+              'addressLine': addressLine,
+              if (phone != null && phone.isNotEmpty) 'customerPhone': phone,
+              if (name != null && name.isNotEmpty) 'customerName': name,
+              if (!brand.isExternal && brand.code.isNotEmpty)
+                'brandCode': brand.code,
+              if (!brand.isExternal && brand.id.isNotEmpty)
+                'brandId': brand.id,
+            };
+            await widget.client
+                .post(uri, headers: headers, body: jsonEncode(body))
+                .timeout(const Duration(seconds: 10));
+          } catch (_) {}
+        }),
+      );
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _sendingAreaRequest = false);
     }
   }
 
@@ -1668,15 +1723,41 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                       ),
                     ),
                   ],
-                  switch (step) {
-                    _FlowStep.enterPincode => _buildEnterPincode(context),
-                    _FlowStep.selectBrandBranch => _buildSelectBrandBranch(context),
-                    _FlowStep.selectSavedAddress => _buildSavedAddress(context),
-                    _FlowStep.addNewAddress => _buildAddNewAddress(context),
-                    _FlowStep.scheduleService => _buildScheduleService(context),
-                    _FlowStep.confirmBooking => _buildConfirmBooking(context),
-                    _FlowStep.completed => _buildCompleted(context),
-                  },
+                  if (busy || loadingItems || locating)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: const LinearProgressIndicator(minHeight: 3),
+                      ),
+                    ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 240),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.03),
+                          end: Offset.zero,
+                        ).animate(anim),
+                        child: child,
+                      ),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey(step),
+                      child: switch (step) {
+                        _FlowStep.enterPincode => _buildEnterPincode(context),
+                        _FlowStep.selectBrandBranch => _buildSelectBrandBranch(context),
+                        _FlowStep.selectSavedAddress => _buildSavedAddress(context),
+                        _FlowStep.addNewAddress => _buildAddNewAddress(context),
+                        _FlowStep.scheduleService => _buildScheduleService(context),
+                        _FlowStep.confirmBooking => _buildConfirmBooking(context),
+                        _FlowStep.completed => _buildCompleted(context),
+                      },
+                    ),
+                  ),
                   if (step == _FlowStep.enterPincode ||
                       (step == _FlowStep.selectBrandBranch &&
                           servingBrands.isNotEmpty))
@@ -1976,6 +2057,12 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
 
   Widget _buildCommonItemsSection(BuildContext context) {
     final hasValidPin = RegExp(r'^[1-9]\d{5}$').hasMatch(_pincode);
+    if ((loadingItems || locating) && areaBrandItems.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 16),
+        child: _PincodeLoadingSkeleton(),
+      );
+    }
     if (!loadingItems && areaBrandItems.isEmpty) {
       if (step == _FlowStep.enterPincode &&
           hasValidPin &&
@@ -1987,33 +2074,75 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             decoration: neuRaised(false, radius: 22, depth: 4),
             child: Column(
               children: [
-                Container(
-                  width: 84,
-                  height: 84,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFC20E).withValues(alpha: 0.16),
-                    shape: BoxShape.circle,
-                  ),
+                SizedBox(
+                  width: 148,
+                  height: 120,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      const Icon(
-                        Icons.local_laundry_service_outlined,
-                        size: 40,
-                        color: Bubbler.ink,
+                      Container(
+                        width: 110,
+                        height: 110,
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            colors: [
+                              const Color(0xFFFFC20E).withValues(alpha: 0.28),
+                              const Color(0xFFFFC20E).withValues(alpha: 0.04),
+                            ],
+                          ),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      Container(
+                        width: 78,
+                        height: 78,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.storefront_outlined,
+                          size: 40,
+                          color: Bubbler.ink,
+                        ),
                       ),
                       Positioned(
-                        right: 16,
-                        bottom: 16,
+                        left: 16,
+                        bottom: 14,
                         child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF8E1),
                             shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                          child: const Icon(
+                            Icons.notifications_active_outlined,
+                            size: 16,
+                            color: Color(0xFFE65100),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 14,
+                        top: 12,
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFEBEE),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
                           ),
                           child: const Icon(
                             Icons.location_off_rounded,
-                            size: 16,
+                            size: 18,
                             color: BrandColors.danger,
                           ),
                         ),
@@ -2021,18 +2150,69 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Text(
-                  'Not serving $_pincode yet',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  'Sorry, no brand is serving this area',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
-                  'No laundry branches are currently active in this area. Try editing the pincode above.',
-                  style: TextStyle(fontSize: 13, color: mutedText(context)),
+                  'We will inform you once any brand starts service in this area ($_pincode). Please try again after some time.',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.45,
+                    color: mutedText(context),
+                  ),
                   textAlign: TextAlign.center,
                 ),
+                if (_sendingAreaRequest ||
+                    _requestedServicePincodes.contains(_pincode)) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_sendingAreaRequest)
+                          const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        else
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            size: 16,
+                            color: Color(0xFF2E7D32),
+                          ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            _sendingAreaRequest
+                                ? 'Sending service area request to all brands...'
+                                : 'Service area request sent to all brands',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF2E7D32),
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 OutlinedButton.icon(
                   onPressed: () => setState(() => editingPincode = true),
@@ -3421,6 +3601,122 @@ class _PincodeCatalogPageState extends State<_PincodeCatalogPage> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _PincodeLoadingSkeleton extends StatefulWidget {
+  const _PincodeLoadingSkeleton();
+
+  @override
+  State<_PincodeLoadingSkeleton> createState() =>
+      _PincodeLoadingSkeletonState();
+}
+
+class _PincodeLoadingSkeletonState extends State<_PincodeLoadingSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final alpha = 0.28 + (_controller.value * 0.35);
+        final barColor = Bubbler.line.withValues(alpha: alpha);
+        return Column(
+          children: [
+            for (var i = 0; i < 2; i++) ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: neuRaised(false, radius: 20, depth: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: barColor,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                height: 13,
+                                width: 130,
+                                decoration: BoxDecoration(
+                                  color: barColor,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                height: 10,
+                                width: 90,
+                                decoration: BoxDecoration(
+                                  color: barColor,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: barColor,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Container(
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: barColor,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (i == 0) const SizedBox(height: 14),
+            ],
+          ],
+        );
+      },
     );
   }
 }
