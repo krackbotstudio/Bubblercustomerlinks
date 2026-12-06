@@ -46,6 +46,8 @@ void main() {
 
     final tomorrow = DateTime(2026, 12, 7);
     expect(availablePickupWindows(tomorrow, afterThree), sampleWindows);
+    expect(defaultPickupDate(afterNine), DateTime(2026, 12, 6));
+    expect(defaultPickupDate(afterThree), DateTime(2026, 12, 7));
   });
   test('international phone validation and E.164 formatting accept any country', () {
     expect(validatePhoneInput('+91', '9876543210'), isNull);

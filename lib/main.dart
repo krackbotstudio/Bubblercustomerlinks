@@ -157,8 +157,7 @@ class _CustomerShellState extends State<CustomerShell> {
     showBrandSelector = widget.loadBrand == null && !hasExplicitBrandInUrl();
     tab = resolveInitialTabFromUrl();
     login = widget.startAtLogin;
-    final now = DateTime.now();
-    pickupDate = DateTime(now.year, now.month, now.day);
+    pickupDate = defaultPickupDate();
     auth = widget.auth ?? AuthApi(CustomerApi(client));
     sessionStore = widget.sessionStore ?? platformSessionStore();
     accounts = widget.accountApi ?? AccountApi(CustomerApi(client));
@@ -311,8 +310,7 @@ class _CustomerShellState extends State<CustomerShell> {
       session = null;
       login = true;
       tab = 0;
-      final today = DateTime.now();
-      pickupDate = DateTime(today.year, today.month, today.day);
+      pickupDate = defaultPickupDate();
       pickupWindow = null;
       basket.clear();
       addresses = [];
@@ -385,7 +383,7 @@ class _CustomerShellState extends State<CustomerShell> {
     final today = DateUtils.dateOnly(DateTime.now());
     if (DateUtils.dateOnly(pickupDate!).isBefore(today)) {
       setState(() {
-        pickupDate = today;
+        pickupDate = defaultPickupDate();
         pickupWindow = null;
       });
       return;
@@ -464,8 +462,7 @@ class _CustomerShellState extends State<CustomerShell> {
       loadActiveOrders();
       setState(() {
         tab = 2;
-        final today = DateTime.now();
-        pickupDate = DateTime(today.year, today.month, today.day);
+        pickupDate = defaultPickupDate();
         pickupWindow = null;
         basket.clear();
       });

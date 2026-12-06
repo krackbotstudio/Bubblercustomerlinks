@@ -1086,7 +1086,152 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         return;
       }
     }
+    if (_activeSession != null &&
+        (_activeSession!.customer.name == null ||
+            _activeSession!.customer.name!.trim().isEmpty)) {
+      final ok = await _promptBrandCustomerName(_activeSession!);
+      if (!ok || !mounted) return;
+    }
     await _loadAddressesForCustomer();
+  }
+
+  Future<bool> _promptBrandCustomerName(CustomerSession s) async {
+    final brandName = selectedBrand?.info.name ?? 'this brand';
+    final primary =
+        parseHexColor(selectedBrand?.brand.primaryColor) ?? Bubbler.ink;
+    final onPrimary =
+        primary.computeLuminance() < 0.5 ? Colors.white : Bubbler.ink;
+    final ctrl = TextEditingController(text: nameController.text.trim());
+    final formKey = GlobalKey<FormState>();
+    var saving = false;
+    String? sheetError;
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Welcome to $brandName!',
+                  style: Theme.of(ctx).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Enter your name to continue with your booking.',
+                  style: TextStyle(fontSize: 13.5, color: mutedText(ctx)),
+                ),
+                if (sheetError != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    sheetError!,
+                    style: const TextStyle(
+                      color: BrandColors.danger,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: ctrl,
+                  autofocus: true,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Full Name',
+                    hintText: 'Enter your name',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (v) {
+                    if (v == null || v.trim().length < 2) {
+                      return 'Please enter your name.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                Material(
+                  color: primary,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: saving
+                        ? null
+                        : () async {
+                            if (!(formKey.currentState?.validate() ?? false)) {
+                              return;
+                            }
+                            final enteredName = ctrl.text.trim();
+                            setModalState(() {
+                              saving = true;
+                              sheetError = null;
+                            });
+                            try {
+                              await widget.accounts.updateProfile(
+                                s.token,
+                                enteredName,
+                                s.customer.email ?? '',
+                              );
+                            } catch (_) {}
+                            nameController.text = enteredName;
+                            _activeSession = CustomerSession(
+                              s.token,
+                              CustomerProfile(
+                                id: s.customer.id,
+                                phone: s.customer.phone,
+                                name: enteredName,
+                                email: s.customer.email,
+                              ),
+                            );
+                            widget.onAuthenticated(_activeSession!);
+                            if (ctx.mounted) Navigator.of(ctx).pop(true);
+                          },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Center(
+                        child: saving
+                            ? SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: onPrimary,
+                                ),
+                              )
+                            : Text(
+                                'Continue',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: onPrimary,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    ctrl.dispose();
+    return saved == true;
   }
 
   String _addressKey(SavedAddress a) {

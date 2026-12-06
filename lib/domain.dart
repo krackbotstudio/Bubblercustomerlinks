@@ -109,6 +109,14 @@ List<String> availablePickupWindows(
   ];
 }
 
+/// Returns today if pickup windows remain for today, otherwise tomorrow.
+DateTime defaultPickupDate([DateTime? now]) {
+  final current = now ?? DateTime.now();
+  final today = DateTime(current.year, current.month, current.day);
+  if (availablePickupWindows(today, current).isNotEmpty) return today;
+  return DateTime(today.year, today.month, today.day + 1);
+}
+
 class PreviewOrder {
   final String id;
   final PickupDraft pickup;

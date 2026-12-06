@@ -236,9 +236,9 @@ class _BookingJourneyState extends State<BookingJourney> {
   DateTime get selected {
     final now = DateUtils.dateOnly(DateTime.now());
     final date = widget.date;
-    if (date == null) return now;
+    if (date == null) return defaultPickupDate();
     final day = DateUtils.dateOnly(date);
-    if (day.isBefore(now)) return now;
+    if (day.isBefore(now)) return defaultPickupDate();
     return day;
   }
 
