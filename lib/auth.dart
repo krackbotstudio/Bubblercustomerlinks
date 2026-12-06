@@ -56,13 +56,16 @@ class AuthApi implements CustomerAuth {
   Future<String> requestOtp(String phone) => requestOtpWithChannel(phone);
 
   Future<String> requestOtpWithChannel(String phone, {String? channel}) async {
-    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
+    final normalized = phone.trim();
+    final validIndian = RegExp(r'^[6-9]\d{9}$').hasMatch(normalized);
+    final validE164 = RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(normalized);
+    if (!validIndian && !validE164) {
       throw const ApiException('Enter a valid mobile number.');
     }
     final data = await api.request(
       '/auth/customer/otp/request',
       body: {
-        'phone': phone,
+        'phone': normalized,
         'brandCode': AppConfig.brandCode,
         'brandId': AppConfig.brandId,
         'channel': channel ?? 'whatsapp',
@@ -107,7 +110,9 @@ class AuthApi implements CustomerAuth {
     }
     final customer = CustomerProfile.parse(data['user']);
     final returnedPhone = customer.phone.replaceAll(RegExp(r'\D'), '');
-    if (returnedPhone != phone && returnedPhone != '91$phone') {
+    final inputDigits = phone.replaceAll(RegExp(r'\D'), '');
+    if (returnedPhone != inputDigits &&
+        !(inputDigits.length == 10 && returnedPhone == '91$inputDigits')) {
       throw const ApiException(
         'The sign-in response does not match your number.',
       );

@@ -11,6 +11,7 @@ import 'appearance.dart';
 import 'auth.dart';
 import 'brand_api.dart';
 import 'catalog.dart';
+import 'country_code.dart';
 import 'customer_api.dart';
 import 'geo_label.dart';
 import 'login_screen.dart';
@@ -78,10 +79,15 @@ class BubblerBrandOrder {
 }
 
 String normalizeIndianPhone(String raw) {
-  final digits = raw.replaceAll(RegExp(r'\D'), '');
+  final trimmed = raw.trim();
+  if (trimmed.startsWith('+')) {
+    final digits = trimmed.substring(1).replaceAll(RegExp(r'\D'), '');
+    return digits.isEmpty ? trimmed : '+$digits';
+  }
+  final digits = trimmed.replaceAll(RegExp(r'\D'), '');
   if (digits.length == 10) return '+91$digits';
-  if (digits.length == 12 && digits.startsWith('91')) return '+$digits';
-  return raw.trim();
+  if (digits.length >= 7 && digits.length <= 15) return '+$digits';
+  return trimmed;
 }
 
 Future<CustomerSession> loginBrandByPhone(
@@ -221,6 +227,7 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
   final _phoneController = TextEditingController();
   final _otpController = TextEditingController();
 
+  String _dialCode = '+91';
   String? _requestId;
   String? _usedFallbackBrandCode;
   bool _sendingOtp = false;
@@ -258,7 +265,7 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
     if (!(_phoneFormKey.currentState?.validate() ?? false) || _sendingOtp) {
       return;
     }
-    final canonical = normalizeIndianPhone(_phoneController.text.trim());
+    final canonical = formatPhoneE164(_dialCode, _phoneController.text.trim());
     setState(() {
       _sendingOtp = true;
       _error = null;
@@ -353,7 +360,7 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
       return;
     }
     if (_verifyingOtp) return;
-    final canonical = normalizeIndianPhone(_phoneController.text.trim());
+    final canonical = formatPhoneE164(_dialCode, _phoneController.text.trim());
     setState(() {
       _verifyingOtp = true;
       _error = null;
@@ -525,38 +532,95 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
                   const SizedBox(height: 4),
                   Text(
                     otpSent
-                        ? 'We sent a verification code to ${normalizeIndianPhone(_phoneController.text.trim())}'
+                        ? 'We sent a verification code to ${formatPhoneE164(_dialCode, _phoneController.text.trim())}'
                         : 'Enter your mobile number to browse brands & track all orders.',
                     style: TextStyle(fontSize: 13.5, color: mutedText(context)),
                   ),
                   const SizedBox(height: 16),
                   NeuField(
-                    child: TextFormField(
-                      key: const Key('bubbler-phone-input'),
-                      controller: _phoneController,
-                      enabled: !otpSent,
-                      keyboardType: TextInputType.phone,
-                      maxLength: 10,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: neuBareField.copyWith(
-                        labelText: 'Mobile number',
-                        prefixIcon: const Icon(
-                          Icons.phone_android_rounded,
-                          size: 19,
+                    child: Row(
+                      children: [
+                        InkWell(
+                          key: const Key('bubbler-country-code'),
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: otpSent
+                              ? null
+                              : () async {
+                                  final picked = await showCountryDialCodePicker(
+                                    context,
+                                    _dialCode,
+                                  );
+                                  if (picked != null && mounted) {
+                                    setState(() => _dialCode = picked);
+                                  }
+                                },
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.phone_android_rounded,
+                                  size: 18,
+                                  color: otpSent
+                                      ? mutedText(context)
+                                      : Bubbler.ink,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _dialCode,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: otpSent
+                                        ? mutedText(context)
+                                        : Bubbler.ink,
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_drop_down_rounded,
+                                  size: 18,
+                                  color: otpSent
+                                      ? mutedText(context)
+                                      : Bubbler.ink,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        prefixText: '+91 ',
-                        counterText: '',
-                      ),
-                      validator: (v) {
-                        final d = v?.trim() ?? '';
-                        return RegExp(r'^[6-9]\d{9}$').hasMatch(d)
-                            ? null
-                            : 'Enter a valid 10-digit mobile number.';
-                      },
+                        Container(
+                          width: 1,
+                          height: 22,
+                          color: Bubbler.line,
+                        ),
+                        Expanded(
+                          child: TextFormField(
+                            key: const Key('bubbler-phone-input'),
+                            controller: _phoneController,
+                            enabled: !otpSent,
+                            keyboardType: TextInputType.phone,
+                            maxLength: 16,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9+]'),
+                              ),
+                            ],
+                            decoration: neuBareField.copyWith(
+                              labelText: 'Mobile number',
+                              counterText: '',
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 14,
+                              ),
+                            ),
+                            validator: (v) => validatePhoneInput(_dialCode, v),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   if (otpSent) ...[

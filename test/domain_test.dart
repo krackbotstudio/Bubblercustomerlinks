@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vclean_laundry/country_code.dart';
 import 'package:vclean_laundry/domain.dart';
 
 void main() {
@@ -45,5 +46,16 @@ void main() {
 
     final tomorrow = DateTime(2026, 12, 7);
     expect(availablePickupWindows(tomorrow, afterThree), sampleWindows);
+  });
+  test('international phone validation and E.164 formatting accept any country', () {
+    expect(validatePhoneInput('+91', '9876543210'), isNull);
+    expect(validatePhoneInput('+91', '12345'), isNotNull);
+    expect(validatePhoneInput('+1', '4155552671'), isNull);
+    expect(validatePhoneInput('+971', '501234567'), isNull);
+    expect(validatePhoneInput('+65', '82744784'), isNull);
+    expect(validatePhoneInput('+91', '+447911123456'), isNull);
+    expect(formatPhoneE164('+1', '4155552671'), '+14155552671');
+    expect(formatPhoneE164('+971', '0501234567'), '+971501234567');
+    expect(formatPhoneE164('+91', '+447911123456'), '+447911123456');
   });
 }

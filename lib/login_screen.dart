@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 import 'appearance.dart';
 import 'auth.dart';
 import 'brand_api.dart';
+import 'country_code.dart';
 import 'customer_api.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -39,6 +40,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final phone = TextEditingController(), code = TextEditingController();
   final form = GlobalKey<FormState>();
   String? requestId, error, _sentChannel;
+  String _dialCode = '+91';
   String requestedPhone = '';
   bool busy = false;
   DateTime? resendAt;
@@ -64,7 +66,12 @@ class _LoginScreenState extends State<LoginScreen> {
     if (busy || (resend && remaining > 0)) return;
     if (!resend && !form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
-    final number = resend ? requestedPhone : phone.text.trim();
+    final raw = phone.text.trim();
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    final formatted = raw.startsWith('+')
+        ? formatPhoneE164(_dialCode, raw)
+        : (_dialCode == '+91' ? digits : '$_dialCode$digits');
+    final number = resend ? requestedPhone : formatted;
     setState(() {
       busy = true;
       error = null;
@@ -249,7 +256,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   const SizedBox(width: 6),
                                   Flexible(
                                     child: Text(
-                                      'Enter the 6-digit code sent via WhatsApp to +91 $requestedPhone',
+                                      'Enter the 6-digit code sent via WhatsApp to ${requestedPhone.startsWith('+') ? requestedPhone : '$_dialCode $requestedPhone'}',
                                       textAlign: TextAlign.center,
                                       style: const TextStyle(
                                         color: _muted,
@@ -273,7 +280,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   const SizedBox(width: 6),
                                   Flexible(
                                     child: Text(
-                                      'Enter the 6-digit code sent via SMS to +91 $requestedPhone',
+                                      'Enter the 6-digit code sent via SMS to ${requestedPhone.startsWith('+') ? requestedPhone : '$_dialCode $requestedPhone'}',
                                       textAlign: TextAlign.center,
                                       style: const TextStyle(
                                         color: _muted,
@@ -287,7 +294,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               )
                             else
                               Text(
-                                'Enter the 6-digit code sent to +91 $requestedPhone',
+                                'Enter the 6-digit code sent to ${requestedPhone.startsWith('+') ? requestedPhone : '$_dialCode $requestedPhone'}',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   color: _muted,
@@ -314,20 +321,55 @@ class _LoginScreenState extends State<LoginScreen> {
                                             size: 18,
                                           ),
                                         ),
-                                        const SizedBox(width: 12),
-                                        const Text(
-                                          '+91',
-                                          style: TextStyle(
-                                            color: BrandColors.ink,
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w600,
+                                        const SizedBox(width: 10),
+                                        InkWell(
+                                          key: const Key('login-country-code'),
+                                          borderRadius: BorderRadius.circular(10),
+                                          onTap: busy
+                                              ? null
+                                              : () async {
+                                                  final picked =
+                                                      await showCountryDialCodePicker(
+                                                        context,
+                                                        _dialCode,
+                                                      );
+                                                  if (picked != null &&
+                                                      mounted) {
+                                                    setState(
+                                                      () => _dialCode = picked,
+                                                    );
+                                                  }
+                                                },
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                              vertical: 6,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  _dialCode,
+                                                  style: const TextStyle(
+                                                    color: BrandColors.ink,
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                                const Icon(
+                                                  Icons.arrow_drop_down_rounded,
+                                                  size: 18,
+                                                  color: BrandColors.ink,
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                         Container(
                                           width: 1,
                                           height: 22,
                                           margin: const EdgeInsets.symmetric(
-                                            horizontal: 10,
+                                            horizontal: 8,
                                           ),
                                           color: Bubbler.line,
                                         ),
@@ -338,29 +380,28 @@ class _LoginScreenState extends State<LoginScreen> {
                                             enabled: !busy,
                                             keyboardType: TextInputType.phone,
                                             autofillHints: const [
-                                              AutofillHints
-                                                  .telephoneNumberNational,
+                                              AutofillHints.telephoneNumber,
                                             ],
                                             style: const TextStyle(
                                               color: BrandColors.ink,
                                               fontSize: 15,
                                             ),
                                             inputFormatters: [
-                                              FilteringTextInputFormatter
-                                                  .digitsOnly,
+                                              FilteringTextInputFormatter.allow(
+                                                RegExp(r'[0-9+]'),
+                                              ),
                                               LengthLimitingTextInputFormatter(
-                                                10,
+                                                16,
                                               ),
                                             ],
                                             decoration: _bareField.copyWith(
                                               hintText: 'Mobile number',
                                             ),
                                             validator: (value) =>
-                                                RegExp(
-                                                  r'^[6-9]\d{9}$',
-                                                ).hasMatch(value ?? '')
-                                                ? null
-                                                : 'Enter a valid mobile number.',
+                                                validatePhoneInput(
+                                                  _dialCode,
+                                                  value,
+                                                ),
                                           ),
                                         ),
                                       ],
