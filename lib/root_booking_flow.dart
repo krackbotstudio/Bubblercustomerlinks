@@ -2301,8 +2301,72 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
               );
             },
           ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: brandPrimary,
+                    side: BorderSide(color: brandPrimary.withValues(alpha: 0.45)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => _openPincodeCatalog(entry.brand),
+                  icon: const Icon(Icons.menu_book_outlined, size: 17),
+                  label: const Text(
+                    'Show catalog',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: brandPrimary,
+                    foregroundColor: onBrandPrimary,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => _onSelectBrandTile(entry.brand),
+                  icon: const Icon(Icons.local_shipping_outlined, size: 17),
+                  label: const Text(
+                    'Book pickup',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openPincodeCatalog(_ServingBrandOption initialBrand) async {
+    final brands = areaBrandItems
+        .map((e) => (brand: e.brand, branch: e.branch))
+        .toList();
+    if (brands.isEmpty) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _PincodeCatalogPage(
+          pincode: _pincode,
+          entries: brands,
+          initialBrandCode: initialBrand.brand.code,
+          fetchItems: (brand, branch) =>
+              _fetchCommonItemsForBranch(brand, branch, limit: 500),
+          onBookBrand: (brand) {
+            Navigator.of(context).pop();
+            _onSelectBrandTile(brand);
+          },
         ),
       ),
     );
@@ -2979,6 +3043,382 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             onPressed: _goToBubblerHome,
             child: const Text('Go to Home'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PincodeCatalogPage extends StatefulWidget {
+  final String pincode;
+  final List<({_ServingBrandOption brand, Branch branch})> entries;
+  final String initialBrandCode;
+  final Future<List<CatalogItem>> Function(_ServingBrandOption, Branch)
+      fetchItems;
+  final void Function(_ServingBrandOption) onBookBrand;
+
+  const _PincodeCatalogPage({
+    required this.pincode,
+    required this.entries,
+    required this.initialBrandCode,
+    required this.fetchItems,
+    required this.onBookBrand,
+  });
+
+  @override
+  State<_PincodeCatalogPage> createState() => _PincodeCatalogPageState();
+}
+
+class _PincodeCatalogPageState extends State<_PincodeCatalogPage> {
+  late String _selectedBrandCode;
+  final Map<String, List<CatalogItem>> _cache = {};
+  final _searchController = TextEditingController();
+  String _search = '';
+  String _segment = 'All';
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedBrandCode = widget.initialBrandCode;
+    _loadCurrentBrand();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  ({_ServingBrandOption brand, Branch branch}) get _currentEntry =>
+      widget.entries.firstWhere(
+        (e) => e.brand.brand.code == _selectedBrandCode,
+        orElse: () => widget.entries.first,
+      );
+
+  Future<void> _loadCurrentBrand() async {
+    final entry = _currentEntry;
+    final code = entry.brand.brand.code;
+    if (_cache.containsKey(code)) return;
+    setState(() => _loading = true);
+    try {
+      final items = await widget.fetchItems(entry.brand, entry.branch);
+      if (mounted) {
+        setState(() {
+          _cache[code] = items;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _cache[code] = const [];
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = _currentEntry;
+    final brand = entry.brand;
+    final primary =
+        parseHexColor(brand.brand.primaryColor) ?? const Color(0xFF5C2786);
+    final onPrimary =
+        primary.computeLuminance() < 0.5 ? Colors.white : Bubbler.ink;
+    final items = _cache[brand.brand.code] ?? const <CatalogItem>[];
+    final segments = <String>{
+      'All',
+      for (final item in items)
+        for (final p in item.prices) p.segment,
+    }.toList();
+    final activeSegment = segments.contains(_segment) ? _segment : 'All';
+    final q = _search.trim().toLowerCase();
+    final filtered = items.where((item) {
+      if (q.isNotEmpty && !item.name.toLowerCase().contains(q)) return false;
+      if (activeSegment != 'All' &&
+          !item.prices.any((p) => p.segment == activeSegment)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Price List',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            Text(
+              'Pincode ${widget.pincode} · ${entry.branch.name}',
+              style: TextStyle(fontSize: 12, color: mutedText(context)),
+            ),
+          ],
+        ),
+      ),
+      body: Column(
+        children: [
+          SizedBox(
+            height: 48,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              itemCount: widget.entries.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final e = widget.entries[index];
+                final selected = e.brand.brand.code == brand.brand.code;
+                final bColor = parseHexColor(e.brand.brand.primaryColor) ??
+                    const Color(0xFF5C2786);
+                final bOnColor = bColor.computeLuminance() < 0.5
+                    ? Colors.white
+                    : Bubbler.ink;
+                return ChoiceChip(
+                  selected: selected,
+                  selectedColor: bColor,
+                  backgroundColor: Colors.white,
+                  side: BorderSide(
+                    color: selected ? bColor : Bubbler.line,
+                  ),
+                  avatar: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: BrandMark(
+                      url: e.brand.info.displayLogo,
+                      name: e.brand.info.name,
+                      size: 20,
+                    ),
+                  ),
+                  label: Text(
+                    e.brand.info.name,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                      color: selected ? bOnColor : Bubbler.ink,
+                    ),
+                  ),
+                  onSelected: (_) {
+                    setState(() {
+                      _selectedBrandCode = e.brand.brand.code;
+                      _segment = 'All';
+                    });
+                    _loadCurrentBrand();
+                  },
+                );
+              },
+            ),
+          ),
+          if (items.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+              child: TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'Search items in ${brand.info.name}...',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  isDense: true,
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: Bubbler.line),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: Bubbler.line),
+                  ),
+                ),
+                onChanged: (v) => setState(() => _search = v),
+              ),
+            ),
+            if (segments.length > 2)
+              SizedBox(
+                height: 40,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: segments.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, i) {
+                    final seg = segments[i];
+                    final sel = seg == activeSegment;
+                    return FilterChip(
+                      selected: sel,
+                      selectedColor: primary.withValues(alpha: 0.16),
+                      label: Text(
+                        seg,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                          color: sel ? primary : Bubbler.ink,
+                        ),
+                      ),
+                      onSelected: (_) => setState(() => _segment = seg),
+                    );
+                  },
+                ),
+              ),
+          ],
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : items.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: neuRaised(false, radius: 22, depth: 4),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.menu_book_outlined,
+                                  size: 40,
+                                  color: primary,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'Price list not published yet',
+                                  style: Theme.of(context).textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '${brand.info.name} has not exposed a public rate card API yet. You can still schedule an online pickup directly.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: mutedText(context),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: primary,
+                                    foregroundColor: onPrimary,
+                                  ),
+                                  onPressed: () => widget.onBookBrand(brand),
+                                  icon: const Icon(Icons.local_shipping_outlined),
+                                  label: Text('Book with ${brand.info.name}'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final item = filtered[index];
+                          final matchingPrices = activeSegment == 'All'
+                              ? item.prices
+                              : item.prices
+                                  .where((p) => p.segment == activeSegment)
+                                  .toList();
+                          final firstSeg = matchingPrices.isNotEmpty
+                              ? matchingPrices.first.segment
+                              : (item.prices.isNotEmpty
+                                  ? item.prices.first.segment
+                                  : 'Men');
+                          return Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: primary.withValues(alpha: 0.22),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(
+                                  width: 56,
+                                  height: 56,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: CatalogArt(item: item, wear: firstSeg),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.name,
+                                        style: const TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 6,
+                                        children: [
+                                          for (final p in matchingPrices)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 4,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: primary.withValues(
+                                                  alpha: 0.08,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                              child: Text(
+                                                '${p.service} (${p.segment}): ${rupees(p.paise)}',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: primary,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+          ),
+          if (items.isNotEmpty)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: primary,
+                      foregroundColor: onPrimary,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () => widget.onBookBrand(brand),
+                    icon: const Icon(Icons.local_shipping_outlined),
+                    label: Text('Book pickup with ${brand.info.name}'),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
