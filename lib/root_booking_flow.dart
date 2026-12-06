@@ -2425,7 +2425,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
               crossAxisCount: 2,
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              childAspectRatio: 1.9,
+              childAspectRatio: 1.72,
             ),
             itemBuilder: (context, index) {
               final item = entry.items[index];
@@ -2472,6 +2472,19 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
+                          if (lowest.segment.trim().isNotEmpty) ...[
+                            const SizedBox(height: 1),
+                            Text(
+                              lowest.segment,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: brandPrimary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
                           const SizedBox(height: 3),
                           Row(
                             children: [
