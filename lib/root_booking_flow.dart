@@ -431,7 +431,10 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       final infos = await Future.wait(
         allBrands.map((b) async {
           try {
-            final info = await brandApi.loadForSlug(b.code);
+            final info = await brandApi.loadForSlug(
+              b.code,
+              applyToAppConfig: false,
+            );
             return (brand: b, info: info);
           } catch (_) {
             return null;

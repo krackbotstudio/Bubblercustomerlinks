@@ -357,10 +357,12 @@ class BrandApi {
         .toList();
   }
 
-  Future<BrandInfo> load({String? targetSlug}) async {
+  Future<BrandInfo> load({
+    String? targetSlug,
+    bool applyToAppConfig = true,
+  }) async {
     final slug = targetSlug ?? resolveBrandSlug();
-    final isWeyou = slug.toLowerCase() == AppConfig.weyouBrandCode ||
-        AppConfig.customApiUrl == AppConfig.weyouApiUrl;
+    final isWeyou = slug.toLowerCase() == AppConfig.weyouBrandCode;
     final base = (isWeyou ? AppConfig.weyouApiUrl : AppConfig.apiUrl)
         .replaceFirst(RegExp(r'/+$'), '');
     final uri = isWeyou
@@ -393,17 +395,19 @@ class BrandApi {
       allowAnyBrand: true,
     );
 
-    AppConfig.setBrand(
-      slug: slug,
-      code: brandCode,
-      id: brandId,
-      name: businessName,
-      logoUrl: info.displayLogo,
-      primaryColor: primaryColor,
-      secondaryColor: secondaryColor,
-      apiBaseUrl: isWeyou ? AppConfig.weyouApiUrl : null,
-    );
-    BrandColors.setDynamicColors(primaryColor, secondaryColor);
+    if (applyToAppConfig) {
+      AppConfig.setBrand(
+        slug: slug,
+        code: brandCode,
+        id: brandId,
+        name: businessName,
+        logoUrl: info.displayLogo,
+        primaryColor: primaryColor,
+        secondaryColor: secondaryColor,
+        apiBaseUrl: isWeyou ? AppConfig.weyouApiUrl : null,
+      );
+      BrandColors.setDynamicColors(primaryColor, secondaryColor);
+    }
 
     return info;
   }
@@ -468,7 +472,10 @@ class BrandApi {
     }
   }
 
-  Future<BrandInfo> loadForSlug(String customSlug) async {
-    return load(targetSlug: customSlug);
+  Future<BrandInfo> loadForSlug(
+    String customSlug, {
+    bool applyToAppConfig = true,
+  }) async {
+    return load(targetSlug: customSlug, applyToAppConfig: applyToAppConfig);
   }
 }
