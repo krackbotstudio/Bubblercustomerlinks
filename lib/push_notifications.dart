@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,8 +23,7 @@ class CustomerNotificationService with WidgetsBindingObserver {
   static const _channelDesc =
       'Real-time notifications for booking confirmations and laundry order status updates.';
 
-  final FlutterLocalNotificationsPlugin _plugin =
-      FlutterLocalNotificationsPlugin();
+  static const _channel = MethodChannel('com.bubblercustomer/notifications');
   bool _initialized = false;
   bool _polling = false;
   Timer? _timer;
@@ -37,28 +36,7 @@ class CustomerNotificationService with WidgetsBindingObserver {
   Future<void> init() async {
     if (kIsWeb || _initialized) return;
     try {
-      const androidInit = AndroidInitializationSettings('ic_stat_bubbler');
-      const darwinInit = DarwinInitializationSettings(
-        requestAlertPermission: true,
-        requestBadgePermission: true,
-        requestSoundPermission: true,
-      );
-      const settings = InitializationSettings(
-        android: androidInit,
-        iOS: darwinInit,
-      );
-      await _plugin.initialize(settings: settings);
-      final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-      await androidPlugin?.createNotificationChannel(
-        const AndroidNotificationChannel(
-          _channelId,
-          _channelName,
-          description: _channelDesc,
-          importance: Importance.high,
-        ),
-      );
-      await androidPlugin?.requestNotificationsPermission();
+      await _channel.invokeMethod('init');
       WidgetsBinding.instance.addObserver(this);
       _initialized = true;
     } catch (_) {}
@@ -109,25 +87,11 @@ class CustomerNotificationService with WidgetsBindingObserver {
     if (!_initialized) await init();
     if (!_initialized) return;
     try {
-      const androidDetails = AndroidNotificationDetails(
-        _channelId,
-        _channelName,
-        channelDescription: _channelDesc,
-        importance: Importance.high,
-        priority: Priority.high,
-        icon: 'ic_stat_bubbler',
-        color: Color(0xFFFEC502),
-      );
-      const darwinDetails = DarwinNotificationDetails();
-      await _plugin.show(
-        id: id,
-        title: title,
-        body: body,
-        notificationDetails: const NotificationDetails(
-          android: androidDetails,
-          iOS: darwinDetails,
-        ),
-      );
+      await _channel.invokeMethod('show', {
+        'id': id,
+        'title': title,
+        'body': body,
+      });
     } catch (_) {}
   }
 

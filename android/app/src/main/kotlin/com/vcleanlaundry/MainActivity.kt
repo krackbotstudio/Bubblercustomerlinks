@@ -47,6 +47,81 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.bubblercustomer/notifications")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "init" -> {
+                        ensureNotificationChannel()
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                            ActivityCompat.checkSelfPermission(
+                                this,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                1002
+                            )
+                        }
+                        result.success(true)
+                    }
+                    "show" -> {
+                        val id = call.argument<Int>("id") ?: 0
+                        val title = call.argument<String>("title") ?: "Bubbler"
+                        val body = call.argument<String>("body") ?: ""
+                        showNativeNotification(id, title, body)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun ensureNotificationChannel() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val existing = manager.getNotificationChannel("bubbler_order_updates")
+            if (existing == null) {
+                val channel = android.app.NotificationChannel(
+                    "bubbler_order_updates",
+                    "Order & Pickup Updates",
+                    android.app.NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Real-time notifications for booking confirmations and laundry order status updates."
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+    }
+
+    private fun showNativeNotification(id: Int, title: String, body: String) {
+        ensureNotificationChannel()
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val intent = android.content.Intent(this, MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val flags = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        } else {
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pendingIntent = android.app.PendingIntent.getActivity(this, id, intent, flags)
+        val builder = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            android.app.Notification.Builder(this, "bubbler_order_updates")
+        } else {
+            @Suppress("DEPRECATION")
+            android.app.Notification.Builder(this)
+        }
+        builder
+            .setSmallIcon(R.drawable.ic_stat_bubbler)
+            .setColor(0xFFFEC502.toInt())
+            .setContentTitle(title)
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+        manager.notify(id, builder.build())
     }
 
     private fun getCurrentLocation(result: MethodChannel.Result) {
