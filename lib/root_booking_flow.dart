@@ -17,6 +17,7 @@ import 'customer_api.dart';
 import 'location_provider.dart';
 import 'login_screen.dart';
 import 'prices_screen.dart';
+import 'push_notifications.dart';
 
 enum _FlowStep {
   enterPincode,
@@ -303,10 +304,16 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       }
       _checkingSavedPhone = false;
     });
-    if (verifiedPhone != null &&
-        step == _FlowStep.enterPincode &&
-        _pincode.isEmpty) {
-      _detectPincodeViaGps(silent: true);
+    if (verifiedPhone != null) {
+      CustomerNotificationService.instance.configure(
+        client: widget.client,
+        phone: verifiedPhone,
+        session: _activeSession,
+        brands: _cachedAllBrandInfos,
+      );
+      if (step == _FlowStep.enterPincode && _pincode.isEmpty) {
+        _detectPincodeViaGps(silent: true);
+      }
     }
   }
 
@@ -315,8 +322,15 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       final prefs = await SharedPreferences.getInstance();
       if (phone == null || phone.isEmpty) {
         await prefs.remove(_verifiedPhonePrefKey);
+        CustomerNotificationService.instance.clear();
       } else {
         await prefs.setString(_verifiedPhonePrefKey, phone);
+        CustomerNotificationService.instance.configure(
+          client: widget.client,
+          phone: phone,
+          session: _activeSession,
+          brands: _cachedAllBrandInfos,
+        );
       }
     } catch (_) {}
   }
@@ -545,19 +559,26 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     Branch branch, {
     int limit = 4,
   }) async {
-    if (brand.brand.isExternal) return const [];
-    final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
-    final uri = Uri.parse('$base/items/price-list').replace(
-      queryParameters: {'branchId': branch.id},
-    );
+    final isWeyou = brand.brand.isExternal &&
+        brand.brand.apiBaseUrl == AppConfig.weyouApiUrl;
+    if (brand.brand.isExternal && !isWeyou) return const [];
+    final base = (isWeyou ? AppConfig.weyouApiUrl : AppConfig.apiUrl)
+        .replaceFirst(RegExp(r'/+$'), '');
+    final uri = isWeyou
+        ? Uri.parse('$base/items/public/price-list')
+        : Uri.parse('$base/items/price-list').replace(
+            queryParameters: {'branchId': branch.id},
+          );
     final resp = await widget.client
         .get(
           uri,
-          headers: {
-            'X-Brand-Code': brand.brand.code,
-            'x-portal-slug': brand.brand.code,
-            'X-Brand-Id': brand.brand.id,
-          },
+          headers: isWeyou
+              ? const {}
+              : {
+                  'X-Brand-Code': brand.brand.code,
+                  'x-portal-slug': brand.brand.code,
+                  'X-Brand-Id': brand.brand.id,
+                },
         )
         .timeout(const Duration(seconds: 15));
     if (resp.statusCode != 200) return const [];
@@ -1371,6 +1392,19 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       );
 
       if (!mounted) return;
+      CustomerNotificationService.instance.configure(
+        client: widget.client,
+        phone: verifiedPhone,
+        session: s,
+        brands: _cachedAllBrandInfos,
+      );
+      CustomerNotificationService.instance.showNotification(
+        id: id.hashCode & 0x7fffffff,
+        title: '${selectedBrand!.info.name} · Pickup Scheduled',
+        body: id.isNotEmpty
+            ? 'Booking $id confirmed for ${slot.title}.'
+            : 'Your pickup is confirmed for ${slot.title}.',
+      );
       setState(() {
         createdOrderId = id;
         step = _FlowStep.completed;
@@ -2481,43 +2515,103 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
               );
             },
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: brandPrimary,
-                    side: BorderSide(color: brandPrimary.withValues(alpha: 0.45)),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => _openPincodeCatalog(entry.brand),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: brandPrimary.withValues(alpha: 0.35),
+                          width: 1.2,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.menu_book_outlined,
+                            size: 16,
+                            color: brandPrimary,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'Show catalog',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: brandPrimary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  onPressed: () => _openPincodeCatalog(entry.brand),
-                  icon: const Icon(Icons.menu_book_outlined, size: 17),
-                  label: const Text(
-                    'Show catalog',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: brandPrimary,
-                    foregroundColor: onBrandPrimary,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                child: Material(
+                  color: brandPrimary,
+                  borderRadius: BorderRadius.circular(14),
+                  elevation: 0,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => _onSelectBrandTile(entry.brand),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: brandPrimary.withValues(alpha: 0.25),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.local_shipping_outlined,
+                            size: 16,
+                            color: onBrandPrimary,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'Book pickup',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: onBrandPrimary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  onPressed: () => _onSelectBrandTile(entry.brand),
-                  icon: const Icon(Icons.local_shipping_outlined, size: 17),
-                  label: const Text(
-                    'Book pickup',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
@@ -3478,14 +3572,41 @@ class _PincodeCatalogPageState extends State<_PincodeCatalogPage> {
                                   ),
                                 ),
                                 const SizedBox(height: 16),
-                                FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: primary,
-                                    foregroundColor: onPrimary,
+                                Material(
+                                  color: primary,
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: () => widget.onBookBrand(brand),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 18,
+                                        vertical: 12,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.local_shipping_outlined,
+                                            size: 18,
+                                            color: onPrimary,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Flexible(
+                                            child: Text(
+                                              'Book with ${brand.info.name}',
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w700,
+                                                color: onPrimary,
+                                              ),
+                                              textAlign: TextAlign.center,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                  onPressed: () => widget.onBookBrand(brand),
-                                  icon: const Icon(Icons.local_shipping_outlined),
-                                  label: Text('Book with ${brand.info.name}'),
                                 ),
                               ],
                             ),
@@ -3584,17 +3705,41 @@ class _PincodeCatalogPageState extends State<_PincodeCatalogPage> {
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: primary,
-                      foregroundColor: onPrimary,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Material(
+                  color: primary,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => widget.onBookBrand(brand),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.local_shipping_outlined,
+                            size: 18,
+                            color: onPrimary,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Book pickup with ${brand.info.name}',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: onPrimary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    onPressed: () => widget.onBookBrand(brand),
-                    icon: const Icon(Icons.local_shipping_outlined),
-                    label: Text('Book pickup with ${brand.info.name}'),
                   ),
                 ),
               ),

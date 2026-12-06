@@ -19,6 +19,7 @@ import 'orders_screen.dart';
 import 'profile_screen.dart';
 import 'configure_url.dart';
 import 'brand_selector_screen.dart';
+import 'push_notifications.dart';
 import 'root_booking_flow.dart';
 
 void main() {
@@ -234,6 +235,11 @@ class _CustomerShellState extends State<CustomerShell> {
           session = restored;
           login = false;
         });
+        CustomerNotificationService.instance.configure(
+          client: client,
+          phone: restored.customer.phone,
+          session: restored,
+        );
         loadAddresses();
         loadActiveOrders();
       }
