@@ -610,7 +610,9 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
       }
       setState(() {
-        areaBrandItems = loaded.where((e) => e.items.isNotEmpty).toList();
+        areaBrandItems = loaded
+            .where((e) => e.items.isNotEmpty || e.brand.brand.isExternal)
+            .toList();
         loadingItems = false;
       });
     } catch (_) {
@@ -2154,7 +2156,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  'Top items',
+                  entry.items.isEmpty ? 'Book pickup' : 'Top items',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -2165,6 +2167,42 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             ],
           ),
           const SizedBox(height: 12),
+          if (entry.items.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: brandPrimary.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.local_laundry_service_outlined,
+                    size: 18,
+                    color: brandPrimary,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Schedule online pickup & track orders',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 14,
+                    color: brandPrimary,
+                  ),
+                ],
+              ),
+            )
+          else
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
