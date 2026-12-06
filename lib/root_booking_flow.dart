@@ -256,6 +256,8 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   String? _activeSessionBrandId;
   String? verifiedPhone;
   bool _checkingSavedPhone = false;
+  bool _requireBubblerLogin = false;
+  _ServingBrandOption? _pendingBookBrand;
   int _navTab = 0;
 
   static const _verifiedPhonePrefKey = 'bubbler_verified_phone';
@@ -313,9 +315,9 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         session: _activeSession,
         brands: _cachedAllBrandInfos,
       );
-      if (step == _FlowStep.enterPincode && _pincode.isEmpty) {
-        _detectPincodeViaGps(silent: true);
-      }
+    }
+    if (step == _FlowStep.enterPincode && _pincode.isEmpty) {
+      _detectPincodeViaGps(silent: true);
     }
   }
 
@@ -1471,10 +1473,18 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       );
     }
 
-    if (verifiedPhone == null && !showLogin) {
+    if (_requireBubblerLogin && verifiedPhone == null && !showLogin) {
       BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
       return PopScope(
         canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) {
+            setState(() {
+              _requireBubblerLogin = false;
+              _pendingBookBrand = null;
+            });
+          }
+        },
         child: Theme(
           data: customerTheme(false),
           child: Scaffold(
@@ -1491,10 +1501,24 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                           brands: _cachedAllBrandInfos ?? const [],
                           showBrandHero: true,
                           verifyButtonLabel: 'Verify & Continue',
+                          guestButtonLabel: 'Browse as guest',
+                          onBrowseAsGuest: () {
+                            setState(() {
+                              _requireBubblerLogin = false;
+                              _pendingBookBrand = null;
+                            });
+                          },
                           onVerified: (phone) {
                             _saveVerifiedPhone(phone);
-                            setState(() => verifiedPhone = phone);
-                            if (_pincode.isEmpty) {
+                            final pending = _pendingBookBrand;
+                            setState(() {
+                              verifiedPhone = phone;
+                              _requireBubblerLogin = false;
+                              _pendingBookBrand = null;
+                            });
+                            if (pending != null) {
+                              _onSelectBrandTile(pending);
+                            } else if (_pincode.isEmpty) {
                               _detectPincodeViaGps(silent: true);
                             }
                           },
@@ -1701,6 +1725,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                                     verifiedPhone = null;
                                     _activeSession = null;
                                     _activeSessionBrandId = null;
+                                    _requireBubblerLogin = true;
                                   });
                                 },
                                 child: Row(
@@ -1724,6 +1749,35 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                                       'Change',
                                       style: TextStyle(
                                         fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Bubbler.ink,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else if (step == _FlowStep.enterPincode &&
+                                verifiedPhone == null)
+                              InkWell(
+                                key: const Key('flow-home-sign-in'),
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () => setState(() {
+                                  _requireBubblerLogin = true;
+                                }),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Guest mode · ',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: mutedText(context),
+                                      ),
+                                    ),
+                                    const Text(
+                                      'Sign in',
+                                      style: TextStyle(
+                                        fontSize: 12,
                                         fontWeight: FontWeight.w700,
                                         color: Bubbler.ink,
                                       ),
@@ -1928,7 +1982,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            verifiedPhone ?? 'Not verified',
+                            verifiedPhone ?? 'Guest',
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
@@ -1945,9 +1999,10 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                           _activeSession = null;
                           _activeSessionBrandId = null;
                           _navTab = 0;
+                          _requireBubblerLogin = true;
                         });
                       },
-                      child: const Text('Change'),
+                      child: Text(verifiedPhone == null ? 'Sign in' : 'Change'),
                     ),
                   ],
                 ),
@@ -2032,6 +2087,13 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
 
   Future<void> _onSelectBrandTile(_ServingBrandOption brand) async {
     if (busy) return;
+    if (verifiedPhone == null) {
+      setState(() {
+        _pendingBookBrand = brand;
+        _requireBubblerLogin = true;
+      });
+      return;
+    }
     final currentServing = areaBrandItems.map((e) => e.brand).toList();
     setState(() {
       servingBrands = currentServing.isNotEmpty ? currentServing : [brand];

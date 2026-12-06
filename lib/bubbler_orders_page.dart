@@ -284,6 +284,8 @@ class BubblerPhoneVerifyView extends StatefulWidget {
   final http.Client client;
   final List<({PublicBrandSummary brand, BrandInfo info})> brands;
   final ValueChanged<String> onVerified;
+  final VoidCallback? onBrowseAsGuest;
+  final String guestButtonLabel;
   final bool showBrandHero;
   final String verifyButtonLabel;
 
@@ -292,6 +294,8 @@ class BubblerPhoneVerifyView extends StatefulWidget {
     required this.client,
     required this.brands,
     required this.onVerified,
+    this.onBrowseAsGuest,
+    this.guestButtonLabel = 'Browse as guest',
     this.showBrandHero = true,
     this.verifyButtonLabel = 'Verify & Continue',
   });
@@ -707,6 +711,18 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
                       ],
                     ),
                   ),
+                  if (!otpSent && widget.onBrowseAsGuest != null) ...[
+                    const SizedBox(height: 8),
+                    TextButton(
+                      key: const Key('bubbler-browse-guest'),
+                      onPressed:
+                          _sendingOtp ? null : widget.onBrowseAsGuest,
+                      child: Text(
+                        widget.guestButtonLabel,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
                   if (otpSent) ...[
                     const SizedBox(height: 14),
                     NeuField(
@@ -767,6 +783,18 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
                                 : 'Accept & Send OTP',
                           ),
                   ),
+                  if (!otpSent && widget.onBrowseAsGuest != null) ...[
+                    const SizedBox(height: 8),
+                    TextButton(
+                      key: const Key('bubbler-browse-guest'),
+                      onPressed:
+                          _sendingOtp ? null : widget.onBrowseAsGuest,
+                      child: Text(
+                        widget.guestButtonLabel,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
                   if (otpSent) ...[
                     const SizedBox(height: 10),
                     Row(
