@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:http/http.dart' as http;
 
 import 'account_data.dart';
@@ -229,6 +230,7 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
 
   String _dialCode = '+91';
   String? _requestId;
+  String? _sentChannel;
   String? _usedFallbackBrandCode;
   bool _sendingOtp = false;
   bool _verifyingOtp = false;
@@ -269,56 +271,51 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
     setState(() {
       _sendingOtp = true;
       _error = null;
+      _sentChannel = null;
       _usedFallbackBrandCode = null;
     });
     try {
+      // Resolve a WhatsApp-capable brand code upfront so the API attempts Meta WhatsApp OTP first.
+      var brandCode = '';
+      if (widget.brands.isNotEmpty) {
+        final demo = widget.brands.where(
+          (b) => b.brand.code.toLowerCase() == 'bubbler-demo',
+        );
+        brandCode = demo.isNotEmpty
+            ? demo.first.brand.code
+            : widget.brands.first.brand.code;
+      } else {
+        try {
+          final all = await BrandApi(widget.client).loadAllBrands();
+          if (all.isNotEmpty) {
+            final demo = all.where(
+              (b) => b.code.toLowerCase() == 'bubbler-demo',
+            );
+            brandCode = demo.isNotEmpty ? demo.first.code : all.first.code;
+          }
+        } catch (_) {}
+      }
+      if (brandCode.isEmpty && AppConfig.brandCode.isNotEmpty) {
+        brandCode = AppConfig.brandCode;
+      }
+      if (brandCode.isNotEmpty) {
+        _usedFallbackBrandCode = brandCode;
+      }
+
       final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
       final uri = Uri.parse('$base/auth/customer/otp/request');
-      var resp = await widget.client
-          .post(
-            uri,
-            headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({'phone': canonical}),
-          )
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        if (brandCode.isNotEmpty) 'X-Brand-Code': brandCode,
+      };
+      final reqBody = <String, dynamic>{
+        'phone': canonical,
+        'channel': 'whatsapp',
+        if (brandCode.isNotEmpty) 'brandCode': brandCode,
+      };
+      final resp = await widget.client
+          .post(uri, headers: headers, body: jsonEncode(reqBody))
           .timeout(const Duration(seconds: 15));
-
-      if (resp.statusCode == 400) {
-        var fallbackCode = '';
-        if (widget.brands.isNotEmpty) {
-          final demo = widget.brands.where(
-            (b) => b.brand.code.toLowerCase() == 'bubbler-demo',
-          );
-          fallbackCode = demo.isNotEmpty
-              ? demo.first.brand.code
-              : widget.brands.first.brand.code;
-        } else {
-          try {
-            final all = await BrandApi(widget.client).loadAllBrands();
-            if (all.isNotEmpty) {
-              final demo = all.where(
-                (b) => b.code.toLowerCase() == 'bubbler-demo',
-              );
-              fallbackCode = demo.isNotEmpty ? demo.first.code : all.first.code;
-            }
-          } catch (_) {}
-        }
-        if (fallbackCode.isNotEmpty) {
-          _usedFallbackBrandCode = fallbackCode;
-          resp = await widget.client
-              .post(
-                uri,
-                headers: {
-                  'Content-Type': 'application/json',
-                  'X-Brand-Code': fallbackCode,
-                },
-                body: jsonEncode({
-                  'phone': canonical,
-                  'brandCode': fallbackCode,
-                }),
-              )
-              .timeout(const Duration(seconds: 15));
-        }
-      }
 
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         String msg = 'Could not send OTP. Please try again.';
@@ -339,10 +336,15 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
       final reqId = (decoded is Map && decoded['requestId'] is String)
           ? decoded['requestId'] as String
           : canonical;
+      final channel =
+          (decoded is Map && decoded['channel'] is String)
+              ? decoded['channel'] as String
+              : null;
 
       if (!mounted) return;
       setState(() {
         _requestId = reqId;
+        _sentChannel = channel;
         _otpController.clear();
       });
       _startCooldown();
@@ -532,8 +534,8 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
                   const SizedBox(height: 4),
                   Text(
                     otpSent
-                        ? 'We sent a verification code to ${formatPhoneE164(_dialCode, _phoneController.text.trim())}'
-                        : 'Enter your mobile number to browse brands & track all orders.',
+                        ? 'We sent a verification code ${_sentChannel == 'whatsapp' ? 'via WhatsApp ' : (_sentChannel == 'sms' ? 'via SMS ' : '')}to ${formatPhoneE164(_dialCode, _phoneController.text.trim())}'
+                        : 'Enter your WhatsApp mobile number to browse brands & track all orders.',
                     style: TextStyle(fontSize: 13.5, color: mutedText(context)),
                   ),
                   const SizedBox(height: 16),
@@ -559,12 +561,12 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  Icons.phone_android_rounded,
+                                FaIcon(
+                                  FontAwesomeIcons.whatsapp,
                                   size: 18,
                                   color: otpSent
                                       ? mutedText(context)
-                                      : Bubbler.ink,
+                                      : const Color(0xFF25D366),
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
