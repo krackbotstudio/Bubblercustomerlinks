@@ -1061,12 +1061,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           _activeSession = s;
           _activeSessionBrandId = targetBrand.id;
           widget.onAuthenticated(s);
-          final name = s.customer.name?.trim();
-          if (name != null &&
-              name.isNotEmpty &&
-              nameController.text.isEmpty) {
-            nameController.text = name;
-          }
+          nameController.text = s.customer.name?.trim() ?? '';
         } catch (e) {
           if (mounted) {
             setState(() {
@@ -1101,7 +1096,9 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         parseHexColor(selectedBrand?.brand.primaryColor) ?? Bubbler.ink;
     final onPrimary =
         primary.computeLuminance() < 0.5 ? Colors.white : Bubbler.ink;
-    final ctrl = TextEditingController(text: nameController.text.trim());
+    final ctrl = TextEditingController(
+      text: s.customer.name?.trim() ?? '',
+    );
     final formKey = GlobalKey<FormState>();
     var saving = false;
     String? sheetError;
