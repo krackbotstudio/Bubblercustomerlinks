@@ -683,8 +683,10 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             final body = <String, dynamic>{
               'pincode': pin,
               'addressLine': addressLine,
-              if (phone != null && phone.isNotEmpty) 'customerPhone': phone,
-              if (name != null && name.isNotEmpty) 'customerName': name,
+              'customerPhone':
+                  (phone != null && phone.isNotEmpty) ? phone : '9999999999',
+              'customerName':
+                  (name != null && name.isNotEmpty) ? name : 'Anonymous',
               if (!brand.isExternal && brand.code.isNotEmpty)
                 'brandCode': brand.code,
               if (!brand.isExternal && brand.id.isNotEmpty)
@@ -2471,7 +2473,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Sorry, no brand is serving this area',
+                  'This pincode is not serviceable',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -2479,7 +2481,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'We will inform you once any brand starts service in this area ($_pincode). Please try again after some time.',
+                  'Sorry, no brand is serving this area ($_pincode). We will inform you once any brand starts service here. Please try again after some time.',
                   style: TextStyle(
                     fontSize: 13.5,
                     height: 1.45,

@@ -115409,9 +115409,9 @@ if(m&&o.go.length===0){if(o.d===B.aU&&j&&o.fr===B.b.N(l.a.a)){m=A.cQ(!1,4,22,B.q
 k=t.p
 s=A.dr(new A.eu(B.a5,n,B.bX,B.Q,A.b([A.aL(n,n,B.l,n,n,new A.b4(n,n,n,n,n,new A.nR(B.a5,0.5,B.cJ,n,0,A.b([B.dB.bG(0.28),B.dB.bG(0.04)],t.t_),n,n),B.bs),n,110,n,n,n,n,110),A.aL(n,B.Wc,B.l,n,n,new A.b4(B.j,n,n,A.aT(24),A.b([new A.bH(0,B.V,B.u.bG(0.06),B.lq,16)],t.V),n,B.q),n,78,n,n,n,n,78),A.mf(14,A.aL(n,B.Wl,B.l,n,n,new A.b4(B.Qc,n,A.h1(B.j,2),n,n,n,B.bs),n,n,n,B.UE,n,n,n),n,n,16,n,n,n),A.mf(n,A.aL(n,B.WJ,B.l,n,n,new A.b4(B.QY,n,A.h1(B.j,2),n,n,n,B.bs),n,n,n,B.hZ,n,n,n),n,n,n,14,12,n)],k),n),120,148)
 r=A.l(a).ok.w
-r=A.R("Sorry, no brand is serving this area",n,n,n,n,r==null?n:r.a1L(B.aj),B.a9,n)
+r=A.R("This pincode is not serviceable",n,n,n,n,r==null?n:r.a1L(B.aj),B.a9,n)
 q=B.b.N(l.a.a)
-s=A.b([s,B.c6,r,B.bW,A.R("We will inform you once any brand starts service in this area ("+q+"). Please try again after some time.",n,n,n,n,A.aR(n,n,A.l(a).ax.a===B.r?B.O:B.I,n,n,n,n,n,n,n,n,13.5,n,n,n,n,1.45,!0,n,n,n,n,n,n,n,n),B.a9,n)],k)
+s=A.b([s,B.c6,r,B.bW,A.R("Sorry, no brand is serving this area ("+q+"). We will inform you once any brand starts service here. Please try again after some time.",n,n,n,n,A.aR(n,n,A.l(a).ax.a===B.r?B.O:B.I,n,n,n,n,n,n,n,n,13.5,n,n,n,n,1.45,!0,n,n,n,n,n,n,n,n),B.a9,n)],k)
 if(o.k1||o.id.m(0,B.b.N(l.a.a))){l=A.aT(12)
 r=A.b([],k)
 if(o.k1)r.push(B.ql)
@@ -115801,9 +115801,11 @@ i=A.t(g,t.z)
 J.bW(i,"pincode",o.b)
 J.bW(i,"addressLine",o.c)
 k=o.d
-if(k!=null&&k.length!==0)J.bW(i,"customerPhone",k)
+k=k!=null&&k.length!==0?k:"9999999999"
+J.bW(i,"customerPhone",k)
 k=o.e
-if(k!=null&&k.length!==0)J.bW(i,"customerName",k)
+k=k!=null&&k.length!==0?k:"Anonymous"
+J.bW(i,"customerName",k)
 k=n.w
 if(!(k!=null&&k.length!==0)&&n.c.length!==0)J.bW(i,"brandCode",n.c)
 k=n.w
