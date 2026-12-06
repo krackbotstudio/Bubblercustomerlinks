@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -795,8 +796,38 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     String? sheetError;
     var sending = false;
     var verifying = false;
+    var initialized = false;
+    var resendCooldown =
+        OtpCooldownTracker.remainingSeconds(canonicalPhone, scope: brand.code);
+    Timer? cooldownTimer;
+
+    void startCooldown(StateSetter setModalState, [int seconds = 60]) {
+      cooldownTimer?.cancel();
+      resendCooldown = seconds;
+      cooldownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+        if (resendCooldown <= 1) {
+          t.cancel();
+          resendCooldown = 0;
+        } else {
+          resendCooldown--;
+        }
+        try {
+          setModalState(() {});
+        } catch (_) {
+          t.cancel();
+        }
+      });
+    }
 
     Future<void> sendOtp(StateSetter setModalState) async {
+      final rem =
+          OtpCooldownTracker.remainingSeconds(canonicalPhone, scope: brand.code);
+      if (rem > 0) {
+        startCooldown(setModalState, rem);
+        setModalState(() {});
+        return;
+      }
+      if (sending) return;
       setModalState(() {
         sending = true;
         sheetError = null;
@@ -819,15 +850,19 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         requestId = (decoded is Map && decoded['requestId'] is String)
             ? decoded['requestId'] as String
             : canonicalPhone;
+        OtpCooldownTracker.recordSent(canonicalPhone, scope: brand.code);
+        startCooldown(setModalState, 60);
       } catch (e) {
         sheetError = failureMessage(e);
       } finally {
         sending = false;
-        setModalState(() {});
+        try {
+          setModalState(() {});
+        } catch (_) {}
       }
     }
 
-    return showModalBottomSheet<CustomerSession>(
+    final session = await showModalBottomSheet<CustomerSession>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -835,7 +870,6 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
-        var initialized = false;
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             if (!initialized) {
@@ -967,6 +1001,19 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                           )
                         : const Text('Verify & Continue'),
                   ),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: TextButton(
+                      onPressed: (sending || verifying || resendCooldown > 0)
+                          ? null
+                          : () => sendOtp(setModalState),
+                      child: Text(
+                        resendCooldown > 0
+                            ? 'Resend OTP in ${resendCooldown}s'
+                            : 'Resend OTP',
+                      ),
+                    ),
+                  ),
                 ],
               ),
             );
@@ -974,6 +1021,9 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         );
       },
     );
+    cooldownTimer?.cancel();
+    otpCtrl.dispose();
+    return session;
   }
 
   Future<void> _continueToAddress() async {

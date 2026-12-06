@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_data.dart';
 import 'account_widgets.dart';
@@ -92,6 +93,25 @@ String normalizeIndianPhone(String raw) {
   return trimmed;
 }
 
+class OtpCooldownTracker {
+  static final Map<String, DateTime> _lastSentAt = {};
+  static const cooldownSeconds = 60;
+
+  static int remainingSeconds(String phone, {String scope = ''}) {
+    final key = '$scope|${normalizeIndianPhone(phone)}';
+    final sentAt = _lastSentAt[key];
+    if (sentAt == null) return 0;
+    final elapsed = DateTime.now().difference(sentAt).inSeconds;
+    final rem = cooldownSeconds - elapsed;
+    return rem > 0 ? rem : 0;
+  }
+
+  static void recordSent(String phone, {String scope = ''}) {
+    final key = '$scope|${normalizeIndianPhone(phone)}';
+    _lastSentAt[key] = DateTime.now();
+  }
+}
+
 class ExternalBrandSessionCache {
   static const _storage = FlutterSecureStorage();
   static final Map<String, CustomerSession> _memory = {};
@@ -110,7 +130,14 @@ class ExternalBrandSessionCache {
     final k = _key(apiBaseUrl, phone);
     if (_memory.containsKey(k)) return _memory[k];
     try {
-      final token = await _storage.read(key: k);
+      String? token;
+      try {
+        token = await _storage.read(key: k);
+      } catch (_) {}
+      if (token == null || token.trim().isEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        token = prefs.getString(k);
+      }
       if (token == null || token.trim().isEmpty) return null;
       final base = apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
       final resp = await client
@@ -120,7 +147,13 @@ class ExternalBrandSessionCache {
           )
           .timeout(const Duration(seconds: 10));
       if (resp.statusCode != 200) {
-        await _storage.delete(key: k);
+        try {
+          await _storage.delete(key: k);
+        } catch (_) {}
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(k);
+        } catch (_) {}
         return null;
       }
       final decoded = jsonDecode(resp.body);
@@ -151,6 +184,10 @@ class ExternalBrandSessionCache {
     try {
       await _storage.write(key: k, value: session.token);
     } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(k, session.token);
+    } catch (_) {}
   }
 }
 
@@ -167,6 +204,41 @@ Future<CustomerSession> loginBrandByPhone(
       canonicalPhone,
     );
     if (cached != null) return cached;
+    // Try passwordless mobile/login on the external API first if supported.
+    try {
+      final extBase = brand.apiBaseUrl!.replaceFirst(RegExp(r'/+$'), '');
+      final resp = await client
+          .post(
+            Uri.parse('$extBase/auth/customer/mobile/login'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'phone': canonicalPhone}),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        final decoded = jsonDecode(resp.body);
+        if (decoded is Map && decoded['token'] is String) {
+          final token = (decoded['token'] as String).trim();
+          if (token.isNotEmpty) {
+            final userRaw = decoded['user'];
+            final profile = userRaw is Map
+                ? CustomerProfile(
+                    id: (userRaw['id'] ?? '') as String,
+                    phone: (userRaw['phone'] ?? canonicalPhone) as String,
+                    name: userRaw['name'] as String?,
+                    email: userRaw['email'] as String?,
+                  )
+                : CustomerProfile(id: '', phone: canonicalPhone);
+            final session = CustomerSession(token, profile);
+            await ExternalBrandSessionCache.save(
+              brand.apiBaseUrl!,
+              canonicalPhone,
+              session,
+            );
+            return session;
+          }
+        }
+      }
+    } catch (_) {}
     throw ApiException(
       'Verify your phone with ${brand.name} to continue.',
       401,
@@ -332,9 +404,9 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
     super.dispose();
   }
 
-  void _startCooldown() {
+  void _startCooldown([int seconds = 60]) {
     _timer?.cancel();
-    setState(() => _resendCooldown = 30);
+    setState(() => _resendCooldown = seconds);
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) {
         t.cancel();
@@ -354,6 +426,14 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
       return;
     }
     final canonical = formatPhoneE164(_dialCode, _phoneController.text.trim());
+    final rem = OtpCooldownTracker.remainingSeconds(canonical, scope: 'bubbler');
+    if (rem > 0) {
+      setState(() {
+        _error = 'Please wait ${rem}s before requesting another OTP.';
+      });
+      _startCooldown(rem);
+      return;
+    }
     setState(() {
       _sendingOtp = true;
       _error = null;
@@ -428,12 +508,13 @@ class _BubblerPhoneVerifyViewState extends State<BubblerPhoneVerifyView> {
               : null;
 
       if (!mounted) return;
+      OtpCooldownTracker.recordSent(canonical, scope: 'bubbler');
       setState(() {
         _requestId = reqId;
         _sentChannel = channel;
         _otpController.clear();
       });
-      _startCooldown();
+      _startCooldown(60);
     } catch (e) {
       if (mounted) setState(() => _error = failureMessage(e));
     } finally {
