@@ -2520,8 +2520,8 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
                         Flexible(
                           child: Text(
                             _sendingAreaRequest
-                                ? 'Sending service area request to all brands...'
-                                : 'Service area request sent to all brands',
+                                ? 'Sending service area request...'
+                                : 'Service area request sent',
                             style: const TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
