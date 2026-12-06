@@ -14,6 +14,7 @@ import 'bubbler_orders_page.dart';
 import 'catalog.dart';
 import 'configure_url.dart';
 import 'customer_api.dart';
+import 'geo_label.dart';
 import 'location_provider.dart';
 import 'login_screen.dart';
 import 'prices_screen.dart';
@@ -255,6 +256,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   String? _activeSessionBrandId;
   String? verifiedPhone;
   bool _checkingSavedPhone = false;
+  int _navTab = 0;
 
   static const _verifiedPhonePrefKey = 'bubbler_verified_phone';
 
@@ -1582,6 +1584,10 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _navTab != 0) {
+          setState(() => _navTab = 0);
+          return;
+        }
         if (!didPop && !busy && step != _FlowStep.enterPincode) {
           _goBack();
         }
@@ -1589,9 +1595,59 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       child: Theme(
       data: customerTheme(false),
       child: Scaffold(
+        bottomNavigationBar: step == _FlowStep.enterPincode
+            ? NavigationBar(
+                selectedIndex: _navTab,
+                backgroundColor: Colors.white,
+                indicatorColor: const Color(0xFFFFC20E).withValues(alpha: 0.3),
+                onDestinationSelected: (idx) async {
+                  if (idx == 1 &&
+                      (_cachedAllBrandInfos == null ||
+                          _cachedAllBrandInfos!.isEmpty)) {
+                    await _ensureAllBrandInfos();
+                  }
+                  if (!mounted) return;
+                  setState(() {
+                    _navTab = idx;
+                    BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
+                  });
+                },
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home_rounded),
+                    label: 'Home',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.receipt_long_outlined),
+                    selectedIcon: Icon(Icons.receipt_long_rounded),
+                    label: 'My Orders',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.person_outline_rounded),
+                    selectedIcon: Icon(Icons.person_rounded),
+                    label: 'Profile',
+                  ),
+                ],
+              )
+            : null,
         body: DecoratedBox(
         decoration: pageBackdrop(false),
-        child: SafeArea(
+        child: _navTab == 1 && step == _FlowStep.enterPincode
+            ? BubblerAllOrdersPage(
+                embedded: true,
+                client: widget.client,
+                accounts: widget.accounts,
+                initialVerifiedPhone: verifiedPhone,
+                brands: _cachedAllBrandInfos ?? const [],
+                onPhoneChanged: (next) {
+                  setState(() => verifiedPhone = next);
+                  _saveVerifiedPhone(next);
+                },
+              )
+            : _navTab == 2 && step == _FlowStep.enterPincode
+                ? _buildBubblerProfile(context)
+                : SafeArea(
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
@@ -1803,6 +1859,173 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         ),
       ),
       ),
+      ),
+    );
+  }
+
+  Widget _buildBubblerProfile(BuildContext context) {
+    const termsUrl = 'https://www.bubbler.tectangle.com/terms-and-conditions';
+    const privacyUrl = 'https://www.bubbler.tectangle.com/privacy-policy';
+    return SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            children: [
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: const BrandMark(
+                      url: 'assets/bubbler-logo.jpg',
+                      name: 'Bubbler',
+                      size: 36,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Profile',
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
+                          ?.copyWith(fontSize: 20),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: neuRaised(false, radius: 20, depth: 4),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFC20E).withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.phone_android_rounded,
+                        color: Bubbler.ink,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Mobile Number',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: mutedText(context),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            verifiedPhone ?? 'Not verified',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        _saveVerifiedPhone(null);
+                        setState(() {
+                          verifiedPhone = null;
+                          _activeSession = null;
+                          _activeSessionBrandId = null;
+                          _navTab = 0;
+                        });
+                      },
+                      child: const Text('Change'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                decoration: neuRaised(false, radius: 20, depth: 4),
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.description_outlined),
+                      title: const Text(
+                        'Terms & Conditions',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                      onTap: () => openExternalUrl(termsUrl),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.privacy_tip_outlined),
+                      title: const Text(
+                        'Privacy Policy',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                      onTap: () => openExternalUrl(privacyUrl),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: BrandColors.danger,
+                  side: BorderSide(
+                    color: BrandColors.danger.withValues(alpha: 0.45),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: () {
+                  showDialog<void>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Delete Account'),
+                      content: const Text(
+                        'To delete your account, please contact connect@tectangle.com or call 7331120200.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () =>
+                              openExternalUrl('mailto:connect@tectangle.com'),
+                          child: const Text('Email'),
+                        ),
+                        TextButton(
+                          onPressed: () => openExternalUrl('tel:7331120200'),
+                          child: const Text('Call 7331120200'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          child: const Text('Close'),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text(
+                  'Delete Account',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

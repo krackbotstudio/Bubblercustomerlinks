@@ -29,6 +29,7 @@ abstract class AppConfig {
   static const weyouApiUrl = 'https://api.weyouthelaundryman.com/api';
   static const weyouBrandCode = 'weyou';
   static const weyouBrandId = 'weyou-external';
+  static const weyouPrimaryColor = '#D81B60';
 
   static String brandSlug = defaultBrandSlug;
   static String brandCode = defaultBrandCode;
@@ -382,8 +383,9 @@ class BrandApi {
     final businessName = isWeyou
         ? 'Weyou The Laundry Man'
         : (json['businessName'] ?? json['name'] ?? slug) as String;
-    final primaryColor = json['primaryColor'] as String? ??
-        json['defaultBranchPrimaryColor'] as String?;
+    final primaryColor = (json['primaryColor'] as String? ??
+            json['defaultBranchPrimaryColor'] as String?) ??
+        (isWeyou ? AppConfig.weyouPrimaryColor : null);
     final secondaryColor = json['secondaryColor'] as String? ??
         json['defaultBranchSecondaryColor'] as String?;
     final info = BrandInfo.parse(
@@ -429,7 +431,8 @@ class BrandApi {
         logoUrl:
             resolveMediaUrl(json['logoUrl'] as String?) ??
             resolveMediaUrl(json['appIconUrl'] as String?),
-        primaryColor: json['primaryColor'] as String?,
+        primaryColor:
+            (json['primaryColor'] as String?) ?? AppConfig.weyouPrimaryColor,
         secondaryColor: json['secondaryColor'] as String?,
         defaultBranchName: json['businessName'] as String?,
         apiBaseUrl: AppConfig.weyouApiUrl,

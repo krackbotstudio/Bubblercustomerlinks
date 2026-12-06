@@ -816,6 +816,7 @@ class BubblerAllOrdersPage extends StatefulWidget {
   final String? initialVerifiedPhone;
   final List<({PublicBrandSummary brand, BrandInfo info})> brands;
   final ValueChanged<String?> onPhoneChanged;
+  final bool embedded;
 
   const BubblerAllOrdersPage({
     super.key,
@@ -824,6 +825,7 @@ class BubblerAllOrdersPage extends StatefulWidget {
     required this.initialVerifiedPhone,
     required this.brands,
     required this.onPhoneChanged,
+    this.embedded = false,
   });
 
   @override
@@ -910,27 +912,24 @@ class _BubblerAllOrdersPageState extends State<BubblerAllOrdersPage> {
   @override
   Widget build(BuildContext context) {
     BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
-    return Theme(
-      data: customerTheme(false),
-      child: Scaffold(
-        body: DecoratedBox(
-          decoration: pageBackdrop(false),
-          child: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Column(
+    final content = SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Row(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                      child: Row(
-                        children: [
-                          NeuIconButton(
-                            icon: Icons.arrow_back_rounded,
-                            tooltip: 'Back',
-                            onPressed: () => Navigator.of(context).pop(),
-                          ),
-                          const SizedBox(width: 12),
+                    if (!widget.embedded) ...[
+                      NeuIconButton(
+                        icon: Icons.arrow_back_rounded,
+                        tooltip: 'Back',
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
                           ClipRRect(
                             borderRadius: BorderRadius.circular(10),
                             child: const BrandMark(
@@ -1043,7 +1042,14 @@ class _BubblerAllOrdersPageState extends State<BubblerAllOrdersPage> {
                 ),
               ),
             ),
-          ),
+          );
+    if (widget.embedded) return content;
+    return Theme(
+      data: customerTheme(false),
+      child: Scaffold(
+        body: DecoratedBox(
+          decoration: pageBackdrop(false),
+          child: content,
         ),
       ),
     );
