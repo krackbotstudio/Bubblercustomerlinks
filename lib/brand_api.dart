@@ -26,6 +26,10 @@ abstract class AppConfig {
     defaultValue: 'https://apibubbler.krackbot.com',
   );
 
+  static const weyouApiUrl = 'https://api.weyouthelaundryman.com/api';
+  static const weyouBrandCode = 'weyou';
+  static const weyouBrandId = 'weyou-external';
+
   static String brandSlug = defaultBrandSlug;
   static String brandCode = defaultBrandCode;
   static String brandId = defaultBrandId;
@@ -33,6 +37,15 @@ abstract class AppConfig {
   static String? brandLogoUrl;
   static String? brandPrimaryColor;
   static String? brandSecondaryColor;
+  static String? customApiUrl;
+
+  static String get effectiveApiUrl =>
+      (customApiUrl != null && customApiUrl!.isNotEmpty)
+          ? customApiUrl!
+          : apiUrl;
+
+  static bool get isExternalBrand =>
+      customApiUrl != null && customApiUrl!.isNotEmpty;
 
   static void setBrand({
     required String slug,
@@ -42,6 +55,7 @@ abstract class AppConfig {
     String? logoUrl,
     String? primaryColor,
     String? secondaryColor,
+    String? apiBaseUrl,
   }) {
     brandSlug = slug;
     brandCode = code;
@@ -50,6 +64,7 @@ abstract class AppConfig {
     brandLogoUrl = logoUrl;
     brandPrimaryColor = primaryColor;
     brandSecondaryColor = secondaryColor;
+    customApiUrl = apiBaseUrl;
   }
 }
 
@@ -171,6 +186,9 @@ class PublicBrandSummary {
   final String? primaryColor;
   final String? secondaryColor;
   final String? defaultBranchName;
+  final String? apiBaseUrl;
+
+  bool get isExternal => apiBaseUrl != null && apiBaseUrl!.isNotEmpty;
 
   const PublicBrandSummary({
     required this.id,
@@ -180,6 +198,7 @@ class PublicBrandSummary {
     this.primaryColor,
     this.secondaryColor,
     this.defaultBranchName,
+    this.apiBaseUrl,
   });
 
   factory PublicBrandSummary.fromJson(Map<String, dynamic> json) {
@@ -193,6 +212,7 @@ class PublicBrandSummary {
       primaryColor: json['primaryColor'] as String?,
       secondaryColor: json['secondaryColor'] as String?,
       defaultBranchName: json['defaultBranchName'] as String?,
+      apiBaseUrl: json['apiBaseUrl'] as String?,
     );
   }
 }
@@ -309,6 +329,7 @@ class BrandApi {
   BrandApi(this.client);
 
   Future<List<String>> loadBanners() async {
+    if (AppConfig.isExternalBrand) return const [];
     final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
     final headers = <String, String>{
       if (!kIsWeb) ...{
@@ -338,27 +359,36 @@ class BrandApi {
 
   Future<BrandInfo> load({String? targetSlug}) async {
     final slug = targetSlug ?? resolveBrandSlug();
-    final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
-    final response = await client
-        .get(
-          Uri.parse(
-            '$base/branding/public/${Uri.encodeComponent(slug)}',
-          ),
-        )
-        .timeout(const Duration(seconds: 15));
+    final isWeyou = slug.toLowerCase() == AppConfig.weyouBrandCode ||
+        AppConfig.customApiUrl == AppConfig.weyouApiUrl;
+    final base = (isWeyou ? AppConfig.weyouApiUrl : AppConfig.apiUrl)
+        .replaceFirst(RegExp(r'/+$'), '');
+    final uri = isWeyou
+        ? Uri.parse('$base/branding/public')
+        : Uri.parse('$base/branding/public/${Uri.encodeComponent(slug)}');
+    final response = await client.get(uri).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
       throw const FormatException('Brand information unavailable');
     }
     final json = jsonDecode(response.body) as Map<String, dynamic>;
-    final brandId = (json['brandId'] ?? json['id'] ?? AppConfig.brandId) as String;
-    final brandCode = (json['code'] ?? slug) as String;
-    final businessName = (json['businessName'] ?? json['name'] ?? slug) as String;
+    final brandId = isWeyou
+        ? AppConfig.weyouBrandId
+        : (json['brandId'] ?? json['id'] ?? AppConfig.brandId) as String;
+    final brandCode = isWeyou
+        ? AppConfig.weyouBrandCode
+        : (json['code'] ?? slug) as String;
+    final businessName = isWeyou
+        ? 'Weyou The Laundry Man'
+        : (json['businessName'] ?? json['name'] ?? slug) as String;
     final primaryColor = json['primaryColor'] as String? ??
         json['defaultBranchPrimaryColor'] as String?;
     final secondaryColor = json['secondaryColor'] as String? ??
         json['defaultBranchSecondaryColor'] as String?;
     final info = BrandInfo.parse(
-      json,
+      {
+        ...json,
+        if (isWeyou) 'businessName': businessName,
+      },
       expectedBrandId: brandId,
       allowAnyBrand: true,
     );
@@ -371,28 +401,70 @@ class BrandApi {
       logoUrl: info.displayLogo,
       primaryColor: primaryColor,
       secondaryColor: secondaryColor,
+      apiBaseUrl: isWeyou ? AppConfig.weyouApiUrl : null,
     );
     BrandColors.setDynamicColors(primaryColor, secondaryColor);
 
     return info;
   }
 
-  Future<List<PublicBrandSummary>> loadAllBrands() async {
-    final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
+  Future<PublicBrandSummary?> loadWeyouSummary() async {
     try {
       final response = await client
-          .get(Uri.parse('$base/branding/public'))
-          .timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) return [];
-      final json = jsonDecode(response.body) as Map<String, dynamic>;
-      final list = json['brands'] as List? ?? [];
-      return list
-          .whereType<Map<String, dynamic>>()
-          .map((m) => PublicBrandSummary.fromJson(m))
-          .where((b) => b.code.isNotEmpty && b.name.isNotEmpty)
-          .toList();
+          .get(Uri.parse('${AppConfig.weyouApiUrl}/branding/public'))
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return null;
+      final json = jsonDecode(response.body);
+      if (json is! Map<String, dynamic> || json['businessName'] == null) {
+        return null;
+      }
+      return PublicBrandSummary(
+        id: AppConfig.weyouBrandId,
+        name: 'Weyou The Laundry Man',
+        code: AppConfig.weyouBrandCode,
+        logoUrl:
+            resolveMediaUrl(json['logoUrl'] as String?) ??
+            resolveMediaUrl(json['appIconUrl'] as String?),
+        primaryColor: json['primaryColor'] as String?,
+        secondaryColor: json['secondaryColor'] as String?,
+        defaultBranchName: json['businessName'] as String?,
+        apiBaseUrl: AppConfig.weyouApiUrl,
+      );
     } catch (_) {
-      return [];
+      return null;
+    }
+  }
+
+  Future<List<PublicBrandSummary>> loadAllBrands() async {
+    final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
+    final brands = <PublicBrandSummary>[];
+    try {
+      final results = await Future.wait([
+        client
+            .get(Uri.parse('$base/branding/public'))
+            .timeout(const Duration(seconds: 15))
+            .catchError((_) => http.Response('', 500)),
+        loadWeyouSummary(),
+      ]);
+      final response = results[0] as http.Response;
+      if (response.statusCode == 200) {
+        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        final list = json['brands'] as List? ?? [];
+        brands.addAll(
+          list
+              .whereType<Map<String, dynamic>>()
+              .map((m) => PublicBrandSummary.fromJson(m))
+              .where((b) => b.code.isNotEmpty && b.name.isNotEmpty),
+        );
+      }
+      final weyou = results[1] as PublicBrandSummary?;
+      if (weyou != null &&
+          !brands.any((b) => b.code == AppConfig.weyouBrandCode)) {
+        brands.add(weyou);
+      }
+      return brands;
+    } catch (_) {
+      return brands;
     }
   }
 

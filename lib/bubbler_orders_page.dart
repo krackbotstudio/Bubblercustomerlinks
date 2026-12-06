@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:http/http.dart' as http;
 
@@ -91,11 +92,86 @@ String normalizeIndianPhone(String raw) {
   return trimmed;
 }
 
+class ExternalBrandSessionCache {
+  static const _storage = FlutterSecureStorage();
+  static final Map<String, CustomerSession> _memory = {};
+
+  static String _key(String apiBaseUrl, String phone) {
+    final normUrl = apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
+    final normPhone = normalizeIndianPhone(phone);
+    return 'ext_session_${Uri.encodeComponent(normUrl)}_${normPhone.replaceAll('+', '')}';
+  }
+
+  static Future<CustomerSession?> get(
+    http.Client client,
+    String apiBaseUrl,
+    String phone,
+  ) async {
+    final k = _key(apiBaseUrl, phone);
+    if (_memory.containsKey(k)) return _memory[k];
+    try {
+      final token = await _storage.read(key: k);
+      if (token == null || token.trim().isEmpty) return null;
+      final base = apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
+      final resp = await client
+          .get(
+            Uri.parse('$base/me'),
+            headers: {'Authorization': 'Bearer ${token.trim()}'},
+          )
+          .timeout(const Duration(seconds: 10));
+      if (resp.statusCode != 200) {
+        await _storage.delete(key: k);
+        return null;
+      }
+      final decoded = jsonDecode(resp.body);
+      final userRaw = decoded is Map ? decoded['user'] : null;
+      final profile = userRaw is Map
+          ? CustomerProfile(
+              id: (userRaw['id'] ?? '') as String,
+              phone: (userRaw['phone'] ?? normalizeIndianPhone(phone)) as String,
+              name: userRaw['name'] as String?,
+              email: userRaw['email'] as String?,
+            )
+          : CustomerProfile(id: '', phone: normalizeIndianPhone(phone));
+      final session = CustomerSession(token.trim(), profile);
+      _memory[k] = session;
+      return session;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> save(
+    String apiBaseUrl,
+    String phone,
+    CustomerSession session,
+  ) async {
+    final k = _key(apiBaseUrl, phone);
+    _memory[k] = session;
+    try {
+      await _storage.write(key: k, value: session.token);
+    } catch (_) {}
+  }
+}
+
 Future<CustomerSession> loginBrandByPhone(
   http.Client client,
   String phone,
   PublicBrandSummary brand,
 ) async {
+  final canonicalPhone = normalizeIndianPhone(phone);
+  if (brand.isExternal) {
+    final cached = await ExternalBrandSessionCache.get(
+      client,
+      brand.apiBaseUrl!,
+      canonicalPhone,
+    );
+    if (cached != null) return cached;
+    throw ApiException(
+      'Verify your phone with ${brand.name} to continue.',
+      401,
+    );
+  }
   final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
   final uri = Uri.parse('$base/auth/customer/mobile/login');
   final resp = await client
@@ -107,7 +183,7 @@ Future<CustomerSession> loginBrandByPhone(
           'X-Brand-Id': brand.id,
         },
         body: jsonEncode({
-          'phone': normalizeIndianPhone(phone),
+          'phone': canonicalPhone,
           'brandCode': brand.code,
         }),
       )
@@ -146,14 +222,20 @@ Future<List<BubblerBrandOrder>> fetchAllBrandOrders(
           canonicalPhone,
           entry.brand,
         );
-        final ordersUri = Uri.parse('$base/orders');
+        final brandBase = (entry.brand.isExternal
+                ? entry.brand.apiBaseUrl!
+                : base)
+            .replaceFirst(RegExp(r'/+$'), '');
+        final ordersUri = Uri.parse('$brandBase/orders');
         final resp = await client
             .get(
               ordersUri,
               headers: {
                 'Authorization': 'Bearer ${session.token}',
-                'X-Brand-Code': entry.brand.code,
-                'X-Brand-Id': entry.brand.id,
+                if (!entry.brand.isExternal) ...{
+                  'X-Brand-Code': entry.brand.code,
+                  'X-Brand-Id': entry.brand.id,
+                },
               },
             )
             .timeout(const Duration(seconds: 15));

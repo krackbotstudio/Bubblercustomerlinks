@@ -27,20 +27,26 @@ class CustomerApi {
     String? token,
     String? method,
   }) async {
-    final base = baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    final rawBase =
+        baseUrl == AppConfig.apiUrl ? AppConfig.effectiveApiUrl : baseUrl;
+    final base = rawBase.replaceFirst(RegExp(r'/+$'), '');
+    final isExternal =
+        rawBase == AppConfig.weyouApiUrl || AppConfig.isExternalBrand;
     final uri = Uri.parse('$base$path').replace(queryParameters: query);
     final headers = <String, String>{
-      if (AppConfig.brandCode.isNotEmpty) ...{
+      if (!isExternal && AppConfig.brandCode.isNotEmpty) ...{
         'X-Brand-Code': AppConfig.brandCode,
         'x-portal-slug': AppConfig.brandCode,
       },
-      if (AppConfig.brandId.isNotEmpty) 'X-Brand-Id': AppConfig.brandId,
+      if (!isExternal && AppConfig.brandId.isNotEmpty)
+        'X-Brand-Id': AppConfig.brandId,
       if (token != null) 'Authorization': 'Bearer $token',
       if (body != null) 'Content-Type': 'application/json',
     };
     try {
       final verb = method ?? (body == null ? 'GET' : 'POST');
-      final outgoingBody = (body != null &&
+      final outgoingBody = (!isExternal &&
+              body != null &&
               uri.path.contains('/auth/customer/otp/'))
           ? <String, dynamic>{
               if (AppConfig.brandCode.isNotEmpty &&

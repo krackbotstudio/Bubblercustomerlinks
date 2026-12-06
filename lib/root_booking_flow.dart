@@ -439,6 +439,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         }),
       );
       if (step == _FlowStep.enterPincode) {
+        AppConfig.customApiUrl = null;
         BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
       }
       final list = infos
@@ -447,6 +448,25 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       _cachedAllBrandInfos = list;
       return list;
     }();
+  }
+
+  Future<Branch?> _fetchWeyouBranchForPincode(String pin) async {
+    try {
+      final uri = Uri.parse(
+        '${AppConfig.weyouApiUrl}/serviceability?pincode=${Uri.encodeQueryComponent(pin)}',
+      );
+      final resp =
+          await widget.client.get(uri).timeout(const Duration(seconds: 10));
+      if (resp.statusCode != 200) return null;
+      final decoded = jsonDecode(resp.body);
+      if (decoded is! Map || decoded['serviceable'] != true) return null;
+      final branchId = (decoded['branchId'] ?? '').toString().trim();
+      final branchName = (decoded['branchName'] ?? 'LB Nagar').toString().trim();
+      if (branchId.isEmpty) return null;
+      return Branch(branchId, branchName);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<List<_ServingBrandOption>> _fetchServingBrandsForPincode(
@@ -459,6 +479,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     final results = await Future.wait([
       widget.client.get(branchUri).timeout(const Duration(seconds: 15)),
       _ensureAllBrandInfos(),
+      _fetchWeyouBranchForPincode(pin),
     ]);
 
     final branchResp = results[0] as http.Response;
@@ -475,12 +496,28 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         }
       }
     }
-    if (servingIds.isEmpty) return const <_ServingBrandOption>[];
+    final weyouBranch = results[2] as Branch?;
+    if (servingIds.isEmpty && weyouBranch == null) {
+      return const <_ServingBrandOption>[];
+    }
 
     final allBrandInfos =
         results[1] as List<({PublicBrandSummary brand, BrandInfo info})>;
     final matched = <_ServingBrandOption>[];
     for (final entry in allBrandInfos) {
+      if (entry.brand.isExternal &&
+          entry.brand.apiBaseUrl == AppConfig.weyouApiUrl) {
+        if (weyouBranch != null) {
+          matched.add(
+            _ServingBrandOption(
+              brand: entry.brand,
+              info: entry.info,
+              servingBranches: [weyouBranch],
+            ),
+          );
+        }
+        continue;
+      }
       final matching = entry.info.branches
           .where((br) => servingIds.contains(br.id))
           .toList();
@@ -503,6 +540,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     Branch branch, {
     int limit = 4,
   }) async {
+    if (brand.brand.isExternal) return const [];
     final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
     final uri = Uri.parse('$base/items/price-list').replace(
       queryParameters: {'branchId': branch.id},
@@ -541,6 +579,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     try {
       final matched = await _fetchServingBrandsForPincode(pin);
       if (step == _FlowStep.enterPincode) {
+        AppConfig.customApiUrl = null;
         BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
       }
       if (!mounted || _lastPreviewPincode != pin) return;
@@ -564,6 +603,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       );
       if (!mounted || _lastPreviewPincode != pin) return;
       if (step == _FlowStep.enterPincode) {
+        AppConfig.customApiUrl = null;
         BrandColors.setDynamicColors(_bubblerPrimaryHex, null);
       }
       setState(() {
@@ -614,6 +654,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       logoUrl: option.info.displayLogo,
       primaryColor: option.brand.primaryColor,
       secondaryColor: option.brand.secondaryColor,
+      apiBaseUrl: option.brand.apiBaseUrl,
     );
     BrandColors.setDynamicColors(
       option.brand.primaryColor,
@@ -656,6 +697,198 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     }
   }
 
+  Future<CustomerSession?> _verifyExternalBrandOtp(
+    PublicBrandSummary brand,
+    String phone,
+  ) async {
+    final canonicalPhone = normalizeIndianPhone(phone);
+    final base = brand.apiBaseUrl!.replaceFirst(RegExp(r'/+$'), '');
+    final otpCtrl = TextEditingController();
+    String? requestId;
+    String? sheetError;
+    var sending = false;
+    var verifying = false;
+
+    Future<void> sendOtp(StateSetter setModalState) async {
+      setModalState(() {
+        sending = true;
+        sheetError = null;
+      });
+      try {
+        final resp = await widget.client
+            .post(
+              Uri.parse('$base/auth/customer/otp/request'),
+              headers: const {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'phone': canonicalPhone,
+                'channel': 'whatsapp',
+              }),
+            )
+            .timeout(const Duration(seconds: 15));
+        if (resp.statusCode < 200 || resp.statusCode >= 300) {
+          throw ApiException('Could not send OTP.', resp.statusCode);
+        }
+        final decoded = jsonDecode(resp.body);
+        requestId = (decoded is Map && decoded['requestId'] is String)
+            ? decoded['requestId'] as String
+            : canonicalPhone;
+      } catch (e) {
+        sheetError = failureMessage(e);
+      } finally {
+        sending = false;
+        setModalState(() {});
+      }
+    }
+
+    return showModalBottomSheet<CustomerSession>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        var initialized = false;
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            if (!initialized) {
+              initialized = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (ctx.mounted) sendOtp(setModalState);
+              });
+            }
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                20,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Verify with ${brand.name}',
+                    style: Theme.of(ctx).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    sending
+                        ? 'Sending 6-digit OTP to $canonicalPhone...'
+                        : 'Enter the 6-digit OTP sent to $canonicalPhone to link your ${brand.name} account.',
+                    style: TextStyle(fontSize: 13.5, color: mutedText(ctx)),
+                  ),
+                  if (sheetError != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      sheetError!,
+                      style: const TextStyle(
+                        color: BrandColors.danger,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: otpCtrl,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 8,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: '6-digit OTP',
+                      counterText: '',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    onPressed: (sending || verifying)
+                        ? null
+                        : () async {
+                            final code = otpCtrl.text.trim();
+                            if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+                              setModalState(
+                                () => sheetError = 'Enter the 6-digit OTP.',
+                              );
+                              return;
+                            }
+                            setModalState(() {
+                              verifying = true;
+                              sheetError = null;
+                            });
+                            try {
+                              final resp = await widget.client
+                                  .post(
+                                    Uri.parse('$base/auth/customer/otp/verify'),
+                                    headers: const {
+                                      'Content-Type': 'application/json',
+                                    },
+                                    body: jsonEncode({
+                                      'phone': canonicalPhone,
+                                      'otp': code,
+                                      'requestId': requestId ?? canonicalPhone,
+                                    }),
+                                  )
+                                  .timeout(const Duration(seconds: 15));
+                              if (resp.statusCode < 200 ||
+                                  resp.statusCode >= 300) {
+                                throw ApiException(
+                                  'Invalid or expired OTP.',
+                                  resp.statusCode,
+                                );
+                              }
+                              final decoded = jsonDecode(resp.body);
+                              if (decoded is! Map ||
+                                  decoded['token'] is! String) {
+                                throw const ApiException(
+                                  'Invalid sign-in response.',
+                                );
+                              }
+                              final token = (decoded['token'] as String).trim();
+                              final userRaw = decoded['user'];
+                              final profile = userRaw is Map
+                                  ? CustomerProfile.parse(userRaw)
+                                  : CustomerProfile(
+                                      id: '',
+                                      phone: canonicalPhone,
+                                    );
+                              final session = CustomerSession(token, profile);
+                              await ExternalBrandSessionCache.save(
+                                brand.apiBaseUrl!,
+                                canonicalPhone,
+                                session,
+                              );
+                              if (ctx.mounted) Navigator.of(ctx).pop(session);
+                            } catch (e) {
+                              setModalState(() {
+                                verifying = false;
+                                sheetError = failureMessage(e);
+                              });
+                            }
+                          },
+                    child: verifying
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Verify & Continue'),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _continueToAddress() async {
     if (selectedBrand == null || selectedBranch == null || busy) return;
     _applyBrandSelection(selectedBrand!);
@@ -667,11 +900,26 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           error = null;
         });
         try {
-          final s = await loginBrandByPhone(
-            widget.client,
-            verifiedPhone!,
-            targetBrand,
-          );
+          CustomerSession s;
+          try {
+            s = await loginBrandByPhone(
+              widget.client,
+              verifiedPhone!,
+              targetBrand,
+            );
+          } on ApiException catch (e) {
+            if (targetBrand.isExternal && e.status == 401 && mounted) {
+              setState(() => busy = false);
+              final verified = await _verifyExternalBrandOtp(
+                targetBrand,
+                verifiedPhone!,
+              );
+              if (verified == null) return;
+              s = verified;
+            } else {
+              rethrow;
+            }
+          }
           if (!mounted) return;
           _activeSession = s;
           _activeSessionBrandId = targetBrand.id;
@@ -795,6 +1043,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   Future<void> _loadBranchSlots() async {
     final branch = selectedBranch;
     if (branch == null) return;
+    if (selectedBrand?.brand.isExternal == true) return;
     setState(() => loadingSlots = true);
     try {
       final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
