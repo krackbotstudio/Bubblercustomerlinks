@@ -63,8 +63,13 @@ class _BookingScreenState extends State<BookingScreen> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    day = widget.initialDate ?? DateTime(now.year, now.month, now.day + 1);
-    window = widget.initialWindow ?? sampleWindows.first;
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    final todayWindows = availablePickupWindows(today, now);
+    day = widget.initialDate ?? (todayWindows.isNotEmpty ? today : tomorrow);
+    final dayWindows = availablePickupWindows(day, now);
+    window = widget.initialWindow ??
+        (dayWindows.isNotEmpty ? dayWindows.first : sampleWindows.first);
 
     if (widget.initialAddress != null) {
       final init = widget.initialAddress!;
@@ -482,68 +487,95 @@ class _BookingScreenState extends State<BookingScreen> {
     ],
   );
 
-  Widget dateStep() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const PageHeading(
-        'Pickup date',
-        'Choose a collection date within the next two weeks.',
-      ),
-      Container(
-        margin: const EdgeInsets.only(bottom: 22),
-        decoration: neuRaised(
-          Theme.of(context).brightness == Brightness.dark,
-          radius: 26,
-          depth: 7,
+  Widget dateStep() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final firstDate = availablePickupWindows(today, now).isNotEmpty
+        ? today
+        : DateTime(now.year, now.month, now.day + 1);
+    final initial = day.isBefore(firstDate) ? firstDate : day;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const PageHeading(
+          'Pickup date',
+          'Choose a collection date within the next two weeks.',
         ),
-        child: CalendarDatePicker(
-          initialDate: day,
-          firstDate: DateTime.now().add(const Duration(days: 1)),
-          lastDate: DateTime.now().add(const Duration(days: 14)),
-          onDateChanged: (value) => setState(() => day = value),
-        ),
-      ),
-      FilledButton(
-        onPressed: () => setState(() => step = 3),
-        child: const Text('Continue → Time slot'),
-      ),
-    ],
-  );
-
-  Widget timeStep() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const PageHeading(
-        'Pickup time',
-        'Select a convenient time window for collection.',
-      ),
-      ...sampleWindows.map(
-        (slot) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: NeuOption(
-            selected: window == slot,
-            onTap: () => setState(() => window = slot),
-            child: Row(
-              children: [
-                Icon(
-                  window == slot
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
-                ),
-                const SizedBox(width: 12),
-                Text(slot, style: const TextStyle(fontWeight: FontWeight.w600)),
-              ],
-            ),
+        Container(
+          margin: const EdgeInsets.only(bottom: 22),
+          decoration: neuRaised(
+            Theme.of(context).brightness == Brightness.dark,
+            radius: 26,
+            depth: 7,
+          ),
+          child: CalendarDatePicker(
+            initialDate: initial,
+            firstDate: firstDate,
+            lastDate: DateTime.now().add(const Duration(days: 14)),
+            onDateChanged: (value) => setState(() {
+              day = value;
+              final nextWindows = availablePickupWindows(value);
+              if (nextWindows.isNotEmpty && !nextWindows.contains(window)) {
+                window = nextWindows.first;
+              }
+            }),
           ),
         ),
-      ),
-      const SizedBox(height: 10),
-      FilledButton(
-        onPressed: () => setState(() => step = 4),
-        child: const Text('Continue → Review'),
-      ),
-    ],
-  );
+        FilledButton(
+          onPressed: () => setState(() => step = 3),
+          child: const Text('Continue → Time slot'),
+        ),
+      ],
+    );
+  }
+
+  Widget timeStep() {
+    final windows = availablePickupWindows(day);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const PageHeading(
+          'Pickup time',
+          'Select a convenient time window for collection.',
+        ),
+        if (windows.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 14),
+            child: Text(
+              'No pickup slots remaining for today. Please go back and choose another date.',
+            ),
+          )
+        else
+          ...windows.map(
+            (slot) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: NeuOption(
+                selected: window == slot,
+                onTap: () => setState(() => window = slot),
+                child: Row(
+                  children: [
+                    Icon(
+                      window == slot
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                    ),
+                    const SizedBox(width: 12),
+                    Text(slot, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 10),
+        FilledButton(
+          onPressed: windows.contains(window)
+              ? () => setState(() => step = 4)
+              : null,
+          child: const Text('Continue → Review'),
+        ),
+      ],
+    );
+  }
 
   Widget reviewStep() {
     final signedIn = widget.session != null;

@@ -322,6 +322,7 @@ class _BookingJourneyState extends State<BookingJourney> {
               last: true,
               title: 'Pick a time',
               child: _TimeStep(
+                windows: availablePickupWindows(selected),
                 window: widget.window,
                 ready: true,
                 onWindowChanged: widget.onWindowChanged,
@@ -990,11 +991,13 @@ class _QtyButton extends StatelessWidget {
 }
 
 class _TimeStep extends StatelessWidget {
+  final List<String> windows;
   final String? window;
   final bool ready;
   final ValueChanged<String> onWindowChanged;
   final VoidCallback onContinue;
   const _TimeStep({
+    required this.windows,
     required this.window,
     required this.ready,
     required this.onWindowChanged,
@@ -1003,34 +1006,43 @@ class _TimeStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var index = 0; index < sampleWindows.length; index++)
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    right: index == sampleWindows.length - 1 ? 0 : 8,
-                  ),
-                  child: _TimeCard(
-                    key: Key('pickup-window-$index'),
-                    label: sampleWindows[index],
-                    selected: window == sampleWindows[index],
-                    onTap: () => onWindowChanged(sampleWindows[index]),
+        if (windows.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            decoration: neuRaised(dark, radius: 18),
+            child: Text(
+              'No pickup slots remaining for today. Please choose tomorrow or another date.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          )
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var index = 0; index < windows.length; index++)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      right: index == windows.length - 1 ? 0 : 8,
+                    ),
+                    child: _TimeCard(
+                      key: Key('pickup-window-$index'),
+                      label: windows[index],
+                      selected: window == windows[index],
+                      onTap: () => onWindowChanged(windows[index]),
+                    ),
                   ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
         const SizedBox(height: 12),
         FilledButton(
           key: const Key('home-continue'),
-          onPressed: ready && sampleWindows.contains(window)
-              ? onContinue
-              : null,
+          onPressed: ready && windows.contains(window) ? onContinue : null,
           child: const Text('Schedule pickup'),
         ),
       ],

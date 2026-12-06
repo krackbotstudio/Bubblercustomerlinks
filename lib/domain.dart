@@ -80,6 +80,35 @@ class PickupDraft {
 
 const sampleWindows = ['9 AM – 12 PM', '12 PM – 3 PM', '3 PM – 6 PM'];
 
+int? _windowStartHour(String window) {
+  final match = RegExp(r'^\s*(\d{1,2})\s*(AM|PM)\b', caseSensitive: false)
+      .firstMatch(window);
+  if (match == null) return null;
+  var hour = int.tryParse(match.group(1) ?? '');
+  if (hour == null) return null;
+  final meridiem = (match.group(2) ?? '').toUpperCase();
+  if (meridiem == 'PM' && hour != 12) hour += 12;
+  if (meridiem == 'AM' && hour == 12) hour = 0;
+  return hour;
+}
+
+/// Returns pickup windows for [selectedDate] that have not yet started as of [now].
+List<String> availablePickupWindows(
+  DateTime selectedDate, [
+  DateTime? now,
+  List<String> windows = sampleWindows,
+]) {
+  final current = now ?? DateTime.now();
+  final today = DateTime(current.year, current.month, current.day);
+  final day = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
+  if (day.isBefore(today)) return const [];
+  if (day.isAfter(today)) return List<String>.of(windows);
+  return [
+    for (final w in windows)
+      if ((_windowStartHour(w) ?? 24) > current.hour) w,
+  ];
+}
+
 class PreviewOrder {
   final String id;
   final PickupDraft pickup;

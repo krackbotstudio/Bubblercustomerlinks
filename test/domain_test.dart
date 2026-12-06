@@ -27,4 +27,23 @@ void main() {
     expect(repository.orders, hasLength(2));
     repository.dispose();
   });
+  test('availablePickupWindows hides past slots on today and keeps all for future days', () {
+    final morning = DateTime(2026, 12, 6, 8, 30);
+    expect(availablePickupWindows(morning, morning), sampleWindows);
+
+    final afterNine = DateTime(2026, 12, 6, 9, 51);
+    expect(
+      availablePickupWindows(afterNine, afterNine),
+      ['12 PM – 3 PM', '3 PM – 6 PM'],
+    );
+
+    final afterNoon = DateTime(2026, 12, 6, 12, 15);
+    expect(availablePickupWindows(afterNoon, afterNoon), ['3 PM – 6 PM']);
+
+    final afterThree = DateTime(2026, 12, 6, 15, 0);
+    expect(availablePickupWindows(afterThree, afterThree), isEmpty);
+
+    final tomorrow = DateTime(2026, 12, 7);
+    expect(availablePickupWindows(tomorrow, afterThree), sampleWindows);
+  });
 }
