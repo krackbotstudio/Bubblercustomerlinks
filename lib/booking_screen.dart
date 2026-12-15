@@ -238,8 +238,11 @@ class _BookingScreenState extends State<BookingScreen> {
                 FilledButton.icon(
                   key: const Key('booking-sign-in'),
                   onPressed: () {
-                    widget.onCancel();
-                    widget.signIn?.call();
+                    if (widget.signIn != null) {
+                      widget.signIn!();
+                    } else {
+                      widget.onCancel();
+                    }
                   },
                   icon: const Icon(Icons.login_rounded, size: 20),
                   label: const Text('Sign In'),

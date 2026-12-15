@@ -364,7 +364,12 @@ class _CustomerShellState extends State<CustomerShell> {
     super.dispose();
   }
 
-  void signIn() => setState(() => login = true);
+  void signIn() {
+    setState(() => login = true);
+    if (!showBrandSelector && AppConfig.brandCode.isNotEmpty) {
+      updateBrowserUrl('/${AppConfig.brandCode}/login');
+    }
+  }
   void navigate(int index) {
     setState(() {
       tab = index;
