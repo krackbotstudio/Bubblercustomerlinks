@@ -66,6 +66,7 @@ Future<void> start(
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   await tester.binding.setSurfaceSize(Size(width, 844));
   addTearDown(() => tester.binding.setSurfaceSize(null));
+  final savedAddresses = <Map<String, dynamic>>[];
   await tester.pumpWidget(
     DarkToWhiteApp(
       enableVideo: false,
@@ -75,14 +76,46 @@ Future<void> start(
       auth: auth ?? FakeAuth(),
       accountApi: AccountApi(
         CustomerApi(
-          MockClient(
-            (request) async => http.Response(
-              request.url.path.endsWith('/me')
-                  ? '{"user":{"id":"customer","phone":"9876543210","role":"CUSTOMER","name":"Test customer"}}'
-                  : '[]',
-              200,
-            ),
-          ),
+          MockClient((request) async {
+            final path = request.url.path;
+            if (path.endsWith('/me')) {
+              return http.Response(
+                '{"user":{"id":"customer","phone":"9876543210","role":"CUSTOMER","name":"Test customer"}}',
+                200,
+              );
+            }
+            if (path.contains('/branding/public/')) {
+              return http.Response(
+                '{"name":"Vclean Laundry","branches":[{"id":"one","name":"Example branch"}]}',
+                200,
+              );
+            }
+            if (path.contains('service-areas')) {
+              return http.Response(
+                '[{"id":"one","name":"Example branch","pincode":"500001"}]',
+                200,
+              );
+            }
+            if (path.endsWith('/addresses') && request.method == 'POST') {
+              savedAddresses.add({
+                'id': 'addr-1',
+                'label': 'Home',
+                'addressLine': 'Sample flat 10, Example Street, Hyderabad',
+                'pincode': '500001',
+                'isDefault': true,
+              });
+              return http.Response('{"id":"addr-1"}', 201);
+            }
+            if (path.endsWith('/addresses') && request.method == 'GET') {
+              return http.Response(
+                savedAddresses.isEmpty
+                    ? '[]'
+                    : '[{"id":"addr-1","label":"Home","addressLine":"Sample flat 10, Example Street, Hyderabad","pincode":"500001","isDefault":true}]',
+                200,
+              );
+            }
+            return http.Response('[]', 200);
+          }),
         ),
       ),
       sessionStore: MemorySessionStore(),
@@ -240,17 +273,37 @@ void main() {
       await reveal(tester, find.byKey(const Key('home-continue')));
       await tester.tap(find.byKey(const Key('home-continue')));
       await tester.pumpAndSettle();
+      // With no saved addresses, BookingScreen auto-opens AddressEditor directly.
+      expect(find.byKey(const Key('address-pincode')), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('address-label')), 'Home');
+      await tester.enterText(
+        find.byKey(const Key('address-house')),
+        'Sample flat 10',
+      );
+      await tester.enterText(
+        find.byKey(const Key('address-street')),
+        'Example Street',
+      );
+      await tester.enterText(find.byKey(const Key('address-city')), 'Hyderabad');
+      await tester.enterText(find.byKey(const Key('address-pincode')), '500001');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      final saveAddressBtn = find.widgetWithText(FilledButton, 'Save address');
+      await tester.scrollUntilVisible(
+        saveAddressBtn,
+        250,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await reveal(tester, saveAddressBtn);
+      await tester.tap(saveAddressBtn);
+      await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsOneWidget);
       expect(find.text('Pickup address'), findsWidgets);
-      await reveal(tester, find.widgetWithText(FilledButton, 'Continue').last);
-      await tester.tap(find.widgetWithText(FilledButton, 'Continue').last);
-      await tester.pumpAndSettle();
-      expect(find.text('Enter a complete pickup address.'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const Key('address')),
-        'Sample flat 10, Example Street',
-      );
-      await tester.enterText(find.byKey(const Key('postal')), '500001');
       final addressContinue = find
           .widgetWithText(FilledButton, 'Continue')
           .last;

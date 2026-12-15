@@ -720,16 +720,19 @@ class _AddressEditorState extends State<AddressEditor> {
             const SizedBox(height: 16),
             NeuField(
               margin: const EdgeInsets.only(bottom: 16),
-              child: SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'Set as default address',
-                  style: TextStyle(fontWeight: FontWeight.w600),
+              child: Material(
+                type: MaterialType.transparency,
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Set as default address',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  value: isDefault,
+                  onChanged: busy
+                      ? null
+                      : (value) => setState(() => isDefault = value),
                 ),
-                value: isDefault,
-                onChanged: busy
-                    ? null
-                    : (value) => setState(() => isDefault = value),
               ),
             ),
             if (error != null)

@@ -45,13 +45,13 @@ class BookingScreen extends StatefulWidget {
 class _BookingScreenState extends State<BookingScreen> {
   int step = 0;
   final address = TextEditingController(), postal = TextEditingController();
-  final form = GlobalKey<FormState>();
   final requestId = UniqueKey().toString();
   late DateTime day;
   String? branchId;
   String window = sampleWindows.first;
   bool submitted = false;
   bool loadingAddresses = false;
+  bool _didAutoOpenAddAddress = false;
   List<SavedAddress> savedAddresses = [];
   String? selectedAddressId;
   String? submitError;
@@ -125,11 +125,38 @@ class _BookingScreenState extends State<BookingScreen> {
             }
           }
         });
+        if (list.isEmpty &&
+            !_didAutoOpenAddAddress &&
+            step == 0 &&
+            widget.session != null &&
+            widget.api != null) {
+          _didAutoOpenAddAddress = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && savedAddresses.isEmpty && step == 0) {
+              _openAddAddressDirectly();
+            }
+          });
+        }
       }
     } catch (_) {
       // Ignore network failures for address list in booking screen
     } finally {
       if (mounted) setState(() => loadingAddresses = false);
+    }
+  }
+
+  Future<void> _openAddAddressDirectly() async {
+    if (widget.session == null || widget.api == null) return;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AddressEditor(
+          api: widget.api!,
+          session: widget.session!,
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      await loadAddresses();
     }
   }
 
@@ -264,6 +291,7 @@ class _BookingScreenState extends State<BookingScreen> {
           ),
           ...savedAddresses.map((a) {
             final isChosen = selectedAddressId == a.id;
+            final fg = isChosen ? Theme.of(context).colorScheme.onPrimary : null;
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: NeuOption(
@@ -279,6 +307,7 @@ class _BookingScreenState extends State<BookingScreen> {
                       isChosen
                           ? Icons.radio_button_checked
                           : Icons.radio_button_off,
+                      color: fg,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -289,14 +318,17 @@ class _BookingScreenState extends State<BookingScreen> {
                             a.text('label').isEmpty
                                 ? 'Address'
                                 : a.text('label'),
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: fg,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Opacity(
-                            opacity: .75,
+                            opacity: isChosen ? .9 : .75,
                             child: Text(
                               '${a.text('addressLine')}, ${a.text('pincode')}',
-                              style: const TextStyle(fontSize: 12),
+                              style: TextStyle(fontSize: 12, color: fg),
                             ),
                           ),
                         ],
@@ -364,77 +396,55 @@ class _BookingScreenState extends State<BookingScreen> {
       );
     }
 
-    return Form(
-      key: form,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const PageHeading(
-            'Pickup address',
-            'Enter your pickup and delivery address.',
+    if (loadingAddresses) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const PageHeading(
+          'Pickup address',
+          'Add a saved pickup address to continue.',
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+          decoration: neuRaised(
+            Theme.of(context).brightness == Brightness.dark,
+            radius: 30,
+            depth: 10,
           ),
-          if (widget.session != null && widget.api != null) ...[
-            OutlinedButton.icon(
-              key: const Key('booking-add-saved-address'),
-              onPressed: () async {
-                final saved = await Navigator.of(context).push<bool>(
-                  MaterialPageRoute(
-                    builder: (_) => AddressEditor(
-                      api: widget.api!,
-                      session: widget.session!,
-                    ),
-                  ),
-                );
-                if (saved == true && mounted) {
-                  await loadAddresses();
-                }
-              },
-              icon: const Icon(Icons.add_location_alt_outlined, size: 18),
-              label: const Text('Add & save a new address'),
-            ),
-            const SizedBox(height: 16),
-          ],
-          NeuField(
-            child: TextFormField(
-              key: const Key('address'),
-              controller: address,
-              minLines: 2,
-              maxLines: 3,
-              decoration: neuBareField.copyWith(
-                labelText: 'Address',
-                hintText: 'Flat, building, street and area',
+          child: Column(
+            children: [
+              IconChip(
+                Icon(
+                  Icons.add_location_alt_outlined,
+                  size: 26,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                size: 60,
               ),
-              validator: (value) => (value ?? '').trim().length < 10
-                  ? 'Enter a complete pickup address.'
-                  : null,
-            ),
+              const SizedBox(height: 16),
+              const Text(
+                'No saved pickup address found. Add an address to schedule your pickup.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 15, height: 1.5),
+              ),
+              const SizedBox(height: 22),
+              FilledButton.icon(
+                key: const Key('booking-add-saved-address'),
+                onPressed: _openAddAddressDirectly,
+                icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                label: const Text('Add address'),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          NeuField(
-            child: TextFormField(
-              key: const Key('postal'),
-              controller: postal,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(6),
-              ],
-              decoration: neuBareField.copyWith(labelText: 'Pincode'),
-              validator: (value) =>
-                  RegExp(r'^[1-9]\d{5}$').hasMatch((value ?? '').trim())
-                  ? null
-                  : 'Enter a valid six-digit postal code.',
-            ),
-          ),
-          const SizedBox(height: 22),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) setState(() => step = 1);
-            },
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
