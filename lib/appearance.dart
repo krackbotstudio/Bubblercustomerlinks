@@ -702,8 +702,13 @@ class NeuOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final selectedBg = Bubbler.yellow;
+    final selectedInk =
+        ThemeData.estimateBrightnessForColor(selectedBg) == Brightness.dark
+            ? Colors.white
+            : Bubbler.ink;
     final ink = selected
-        ? Bubbler.ink
+        ? selectedInk
         : Theme.of(context).colorScheme.onSurface;
     return Semantics(
       button: true,

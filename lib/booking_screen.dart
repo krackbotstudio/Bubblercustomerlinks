@@ -86,7 +86,7 @@ class _BookingScreenState extends State<BookingScreen> {
           step = 4;
         }
       }
-    } else if (widget.branches.length == 1) {
+    } else if (widget.branches.isNotEmpty) {
       branchId = widget.branches.first.id;
     }
 
@@ -213,13 +213,15 @@ class _BookingScreenState extends State<BookingScreen> {
       const SizedBox(height: 18),
       if (step > 0)
         OutlinedButton(
-          onPressed: () => setState(
-            () => step = step == 4 && scheduledFromHome
-                ? (widget.initialAddress != null
-                      ? (widget.branches.length > 1 ? 1 : 0)
-                      : 1)
-                : step - 1,
-          ),
+          onPressed: () => setState(() {
+            if (step == 4 && scheduledFromHome) {
+              step = widget.branches.length > 1 ? 1 : 0;
+            } else if (step == 2 && widget.branches.length <= 1) {
+              step = 0;
+            } else {
+              step = step - 1;
+            }
+          }),
           child: const Text('Back'),
         ),
       const SizedBox(height: 6),
@@ -389,7 +391,17 @@ class _BookingScreenState extends State<BookingScreen> {
           ),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: () => setState(() => step = 1),
+            onPressed: () => setState(() {
+              if (widget.branches.length <= 1) {
+                if (widget.branches.length == 1) {
+                  branchId = widget.branches.first.id;
+                }
+                step = scheduledFromHome ? 4 : 2;
+              } else {
+                branchId ??= widget.branches.first.id;
+                step = 1;
+              }
+            }),
             child: const Text('Continue'),
           ),
         ],
@@ -460,15 +472,16 @@ class _BookingScreenState extends State<BookingScreen> {
           padding: EdgeInsets.symmetric(vertical: 8),
           child: Text('Finding available branch for your location…'),
         ),
-      ...widget.branches.map(
-        (branch) => Padding(
+      ...widget.branches.map((branch) {
+        final isSelected = branch.id == branchId;
+        final fg = isSelected ? Theme.of(context).colorScheme.onPrimary : null;
+        return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: NeuOption(
-            selected: branch.id == branchId,
+            selected: isSelected,
             padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
             onTap: () => setState(() {
               branchId = branch.id;
-              step = scheduledFromHome ? 4 : 2;
             }),
             child: Row(
               children: [
@@ -483,20 +496,27 @@ class _BookingScreenState extends State<BookingScreen> {
                 Expanded(
                   child: Text(
                     branch.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(fontWeight: FontWeight.w600, color: fg),
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded),
+                Icon(
+                  isSelected
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_off_rounded,
+                  color: fg,
+                ),
               ],
             ),
           ),
-        ),
+        );
+      }),
+      const SizedBox(height: 6),
+      FilledButton(
+        onPressed: (branchId != null || widget.branches.isEmpty)
+            ? () => setState(() => step = scheduledFromHome ? 4 : 2)
+            : null,
+        child: const Text('Continue'),
       ),
-      if (widget.branches.isEmpty)
-        FilledButton(
-          onPressed: () => setState(() => step = scheduledFromHome ? 4 : 2),
-          child: const Text('Continue'),
-        ),
     ],
   );
 
