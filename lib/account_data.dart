@@ -247,6 +247,7 @@ class AccountApi {
     List<String> selectedServices = const [],
     String? branchId,
     double? estimatedWeightKg,
+    String? orderSource = 'BUBBLER_WEB',
   }) async {
     final normalizedWindow = _normalizeTimeWindow(timeWindow);
     final payload = <String, dynamic>{
@@ -258,6 +259,8 @@ class AccountApi {
       if (branchId != null && branchId.trim().isNotEmpty)
         'branchId': branchId.trim(),
       if (estimatedWeightKg != null) 'estimatedWeightKg': estimatedWeightKg,
+      if (orderSource != null && orderSource.trim().isNotEmpty)
+        'orderSource': orderSource.trim(),
     };
     final res = await api.request(
       '/orders',

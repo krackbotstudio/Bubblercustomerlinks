@@ -1654,6 +1654,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         timeWindow: slot.apiWindow,
         selectedServices: [svc.$2],
         branchId: selectedBranch!.id,
+        orderSource: 'BUBBLER_WEB',
       );
 
       if (!mounted) return;
