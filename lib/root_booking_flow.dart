@@ -262,10 +262,16 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   int _navTab = 0;
 
   static const _verifiedPhonePrefKey = 'bubbler_verified_phone';
+  static const _cookieConsentPrefKey = 'bubbler_cookie_consent_v1';
+
+  bool _cookieConsentLoaded = false;
+  bool _cookieConsentAccepted = false;
+  bool _showCookieBanner = false;
 
   @override
   void initState() {
     super.initState();
+    _restoreCookieConsent();
     _activeSession = widget.session;
     if (_activeSession != null && _activeSession!.customer.phone.isNotEmpty) {
       verifiedPhone = _activeSession!.customer.phone;
@@ -291,6 +297,49 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
         _detectPincodeViaGps(silent: true);
       }
     });
+  }
+
+  Future<void> _restoreCookieConsent() async {
+    String? saved;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      saved = prefs.getString(_cookieConsentPrefKey)?.trim();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _cookieConsentLoaded = true;
+      if (saved == 'accepted') {
+        _cookieConsentAccepted = true;
+        _showCookieBanner = false;
+      } else if (saved == 'declined') {
+        _cookieConsentAccepted = false;
+        _showCookieBanner = false;
+      } else {
+        _cookieConsentAccepted = false;
+        _showCookieBanner = true;
+      }
+    });
+  }
+
+  Future<void> _respondToCookieConsent(bool accepted) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _cookieConsentPrefKey,
+        accepted ? 'accepted' : 'declined',
+      );
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _cookieConsentAccepted = accepted;
+      _showCookieBanner = false;
+    });
+    if (accepted &&
+        _pincode.length == 6 &&
+        areaBrandItems.isEmpty &&
+        !loadingItems) {
+      _sendAreaRequestToAllBrands(_pincode);
+    }
   }
 
   Future<void> _restoreVerifiedPhone() async {
@@ -652,6 +701,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   }
 
   Future<void> _sendAreaRequestToAllBrands(String pin) async {
+    if (!_cookieConsentAccepted) return;
     if (_requestedServicePincodes.contains(pin)) return;
     _requestedServicePincodes.add(pin);
     if (mounted) setState(() => _sendingAreaRequest = true);
@@ -1794,7 +1844,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
       _FlowStep.selectSavedAddress => 'Saved Addresses',
       _FlowStep.addNewAddress =>
         editingAddressId != null ? 'Edit Pickup Address' : 'New Pickup Address',
-      _FlowStep.scheduleService => 'Service & Schedule',
+      _FlowStep.scheduleService => 'Pickup Schedule',
       _FlowStep.confirmBooking => 'Confirm Booking',
       _FlowStep.completed => 'Booking Confirmed',
     };
@@ -1851,7 +1901,9 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             : null,
         body: DecoratedBox(
         decoration: pageBackdrop(false),
-        child: _navTab == 1 && step == _FlowStep.enterPincode
+        child: Stack(
+          children: [
+            _navTab == 1 && step == _FlowStep.enterPincode
             ? BubblerAllOrdersPage(
                 embedded: true,
                 client: widget.client,
@@ -2105,8 +2157,113 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             ),
           ),
         ),
+            if (_cookieConsentLoaded && _showCookieBanner)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 16,
+                child: SafeArea(
+                  top: false,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 460),
+                      child: _buildCookieConsentBanner(context),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
       ),
+      ),
+    );
+  }
+
+  Widget _buildCookieConsentBanner(BuildContext context) {
+    return Container(
+      key: const Key('cookie-consent-banner'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Bubbler.line),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1F181426),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFC20E).withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.cookie_outlined,
+                  size: 19,
+                  color: Bubbler.ink,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Cookies & Pincode Preferences',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: Bubbler.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'We use cookies and collect searched pincodes to check local availability and notify nearby laundry brands when someone is looking for service in your area.',
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.45,
+              color: mutedText(context),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const Key('cookie-decline-btn'),
+                  onPressed: () => _respondToCookieConsent(false),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 42),
+                  ),
+                  child: const Text('Decline'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  key: const Key('cookie-accept-btn'),
+                  onPressed: () => _respondToCookieConsent(true),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 42),
+                  ),
+                  child: const Text('Accept Cookies'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -3576,7 +3733,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             children: [
               Expanded(
                 child: Text(
-                  'Service & Schedule',
+                  'Pickup Schedule',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
@@ -3589,21 +3746,6 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             ],
           ),
           const SizedBox(height: 16),
-          NeuField(
-            child: DropdownButtonFormField<String>(
-              key: const Key('flow-service-dropdown'),
-              initialValue: selectedServiceId,
-              isExpanded: true,
-              decoration: neuBareField.copyWith(labelText: 'Required Service'),
-              items: _services
-                  .map((s) => DropdownMenuItem(value: s.$1, child: Text(s.$3)))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) setState(() => selectedServiceId = v);
-              },
-            ),
-          ),
-          const SizedBox(height: 14),
           NeuField(
             child: DropdownButtonFormField<String>(
               key: ValueKey('flow-date-$todayHasSlots-${branchHolidayDates.length}'),
