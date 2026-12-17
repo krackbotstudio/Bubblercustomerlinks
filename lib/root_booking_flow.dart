@@ -157,8 +157,10 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     final iso = _pickupDateIso(dateId);
     if (branchHolidayDates.contains(iso)) return const [];
     final all = _activeTimeSlots;
-    if (dateId != 'today') return all;
     final now = DateTime.now();
+    final todayIso =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    if (iso != todayIso) return all;
     return all.where((slot) {
       final start = DateTime(
         now.year,
@@ -1547,6 +1549,7 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   }
 
   String _pickupDateIso(String id) {
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(id)) return id;
     final now = DateTime.now();
     final offset = switch (id) {
       'tomorrow' => 1,
@@ -1559,11 +1562,25 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     return '${target.year}-${target.month.toString().padLeft(2, '0')}-${target.day.toString().padLeft(2, '0')}';
   }
 
-  String _pickupDateLabel(String id) => switch (id) {
-    'tomorrow' => 'Tomorrow (${_pickupDateIso(id)})',
-    'day_after' => 'Day After Tomorrow (${_pickupDateIso(id)})',
-    _ => 'Today (${_pickupDateIso(id)})',
-  };
+  String _pickupDateLabel(String id) {
+    final iso = _pickupDateIso(id);
+    final parsed = DateTime.tryParse(iso);
+    if (parsed != null) {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final diff = DateTime(parsed.year, parsed.month, parsed.day)
+          .difference(today)
+          .inDays;
+      if (diff == 0) return 'Today ($iso)';
+      if (diff == 1) return 'Tomorrow ($iso)';
+      const months = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ];
+      return '${parsed.day} ${months[parsed.month - 1]} ${parsed.year}';
+    }
+    return iso;
+  }
 
   Future<void> _placeOrder() async {
     if (!termsAccepted || busy) {
@@ -2241,24 +2258,37 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
           Row(
             children: [
               Expanded(
+                flex: 2,
                 child: OutlinedButton(
                   key: const Key('cookie-decline-btn'),
                   onPressed: () => _respondToCookieConsent(false),
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 42),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                   ),
-                  child: const Text('Decline'),
+                  child: const Text(
+                    'Decline',
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: FilledButton(
+                flex: 3,
+                child: FilledButton.icon(
                   key: const Key('cookie-accept-btn'),
                   onPressed: () => _respondToCookieConsent(true),
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 42),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
-                  child: const Text('Accept Cookies'),
+                  icon: const Icon(Icons.check_rounded, size: 17),
+                  label: const Text(
+                    'Accept Cookies',
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
                 ),
               ),
             ],
@@ -3713,15 +3743,45 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
   }
 
   Widget _buildScheduleService(BuildContext context) {
-    final todayHasSlots = _slotsForDate('today').isNotEmpty;
-    if (!todayHasSlots && selectedPickupDateId == 'today') {
-      selectedPickupDateId = 'tomorrow';
+    final now = DateTime.now();
+    final baseDay = DateTime(now.year, now.month, now.day);
+    final calendarDays = List.generate(14, (i) {
+      final d = baseDay.add(Duration(days: i));
+      final iso =
+          '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      return (date: d, iso: iso);
+    });
+
+    final currentIso = _pickupDateIso(selectedPickupDateId);
+    final firstAvailable = calendarDays.firstWhere(
+      (d) => _slotsForDate(d.iso).isNotEmpty,
+      orElse: () => calendarDays.first,
+    );
+    if (_slotsForDate(currentIso).isEmpty &&
+        _slotsForDate(firstAvailable.iso).isNotEmpty) {
+      selectedPickupDateId = firstAvailable.iso;
+    } else if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(selectedPickupDateId)) {
+      selectedPickupDateId = currentIso;
     }
-    final availableSlots = _slotsForDate(selectedPickupDateId);
+
+    final activeIso = _pickupDateIso(selectedPickupDateId);
+    final availableSlots = _slotsForDate(activeIso);
     if (availableSlots.isNotEmpty &&
         !availableSlots.any((s) => s.id == selectedTimeSlotId)) {
       selectedTimeSlotId = availableSlots.first.id;
     }
+
+    final selectedBg = Theme.of(context).colorScheme.primary;
+    final selectedFg =
+        ThemeData.estimateBrightnessForColor(selectedBg) == Brightness.dark
+            ? Colors.white
+            : Bubbler.ink;
+
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -3746,66 +3806,214 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
             ],
           ),
           const SizedBox(height: 16),
-          NeuField(
-            child: DropdownButtonFormField<String>(
-              key: ValueKey('flow-date-$todayHasSlots-${branchHolidayDates.length}'),
-              initialValue: selectedPickupDateId,
-              isExpanded: true,
-              decoration: neuBareField.copyWith(labelText: 'Pickup Date'),
-              items: [
-                if (todayHasSlots)
-                  const DropdownMenuItem(
-                    value: 'today',
-                    child: Text('Today (Earliest Available)'),
+          Text(
+            'Select Pickup Date',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: mutedText(context),
+            ),
+          ),
+          const SizedBox(height: 10),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: calendarDays.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 0.92,
+            ),
+            itemBuilder: (context, index) {
+              final item = calendarDays[index];
+              final isHoliday = branchHolidayDates.contains(item.iso);
+              final slots = _slotsForDate(item.iso);
+              final isDisabled = isHoliday || slots.isEmpty;
+              final isSelected = !isDisabled && activeIso == item.iso;
+
+              return Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: Key('flow-date-tile-${item.iso}'),
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: isDisabled
+                      ? null
+                      : () {
+                          final nextSlots = _slotsForDate(item.iso);
+                          setState(() {
+                            selectedPickupDateId = item.iso;
+                            if (nextSlots.isNotEmpty &&
+                                !nextSlots
+                                    .any((s) => s.id == selectedTimeSlotId)) {
+                              selectedTimeSlotId = nextSlots.first.id;
+                            }
+                          });
+                        },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? selectedBg
+                          : isHoliday
+                              ? const Color(0xFFFEF2F2)
+                              : isDisabled
+                                  ? const Color(0xFFF5F4F8)
+                                  : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isSelected
+                            ? selectedBg
+                            : isHoliday
+                                ? const Color(0xFFFECACA)
+                                : Bubbler.line,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          weekdays[item.date.weekday - 1],
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected
+                                ? selectedFg.withValues(alpha: 0.85)
+                                : isHoliday
+                                    ? const Color(0xFFB91C1C)
+                                    : mutedText(context),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${item.date.day}',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: isSelected
+                                ? selectedFg
+                                : isHoliday
+                                    ? const Color(0xFF991B1B)
+                                    : isDisabled
+                                        ? Colors.black38
+                                        : Bubbler.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          isHoliday
+                              ? 'Holiday'
+                              : months[item.date.month - 1],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight:
+                                isHoliday ? FontWeight.w700 : FontWeight.w600,
+                            color: isSelected
+                                ? selectedFg.withValues(alpha: 0.9)
+                                : isHoliday
+                                    ? const Color(0xFFDC2626)
+                                    : isDisabled
+                                        ? Colors.black38
+                                        : mutedText(context),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                const DropdownMenuItem(
-                  value: 'tomorrow',
-                  child: Text('Tomorrow'),
                 ),
-                const DropdownMenuItem(
-                  value: 'day_after',
-                  child: Text('Day After Tomorrow'),
-                ),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                final nextSlots = _slotsForDate(v);
-                setState(() {
-                  selectedPickupDateId = v;
-                  if (nextSlots.isNotEmpty &&
-                      !nextSlots.any((s) => s.id == selectedTimeSlotId)) {
-                    selectedTimeSlotId = nextSlots.first.id;
-                  }
-                });
-              },
+              );
+            },
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Select Time Window',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: mutedText(context),
             ),
           ),
-          const SizedBox(height: 14),
-          NeuField(
-            child: DropdownButtonFormField<String>(
-              key: ValueKey(
-                'flow-slot-$selectedPickupDateId-${availableSlots.length}-${availableSlots.isNotEmpty ? availableSlots.first.id : ''}',
+          const SizedBox(height: 10),
+          if (availableSlots.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFFECACA)),
               ),
-              initialValue: selectedTimeSlotId,
-              isExpanded: true,
-              decoration: neuBareField.copyWith(labelText: 'Time Window'),
-              items: availableSlots
-                  .map(
-                    (s) => DropdownMenuItem(value: s.id, child: Text(s.title)),
-                  )
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) setState(() => selectedTimeSlotId = v);
+              child: const Text(
+                'No pickup slots available for this date. Please select another date.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: Color(0xFF991B1B),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
+          else
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: availableSlots.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 2.55,
+              ),
+              itemBuilder: (context, index) {
+                final slot = availableSlots[index];
+                final isSelected = selectedTimeSlotId == slot.id;
+                return Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: Key('flow-slot-tile-${slot.id}'),
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => setState(() => selectedTimeSlotId = slot.id),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: isSelected ? selectedBg : Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isSelected ? selectedBg : Bubbler.line,
+                        ),
+                      ),
+                      child: Text(
+                        slot.title,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isSelected ? selectedFg : Bubbler.ink,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
               },
             ),
-          ),
           const SizedBox(height: 20),
           _FlowButton(
             buttonKey: const Key('flow-review-booking'),
-            onPressed: () => setState(() {
-              error = null;
-              step = _FlowStep.confirmBooking;
-            }),
+            onPressed: availableSlots.isEmpty
+                ? null
+                : () => setState(() {
+                      error = null;
+                      step = _FlowStep.confirmBooking;
+                    }),
             child: const Text('Review Booking'),
           ),
         ],
