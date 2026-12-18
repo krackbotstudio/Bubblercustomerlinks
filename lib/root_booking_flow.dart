@@ -1136,6 +1136,17 @@ class _RootBookingFlowState extends State<RootBookingFlow> {
     if (_activeSession != null &&
         (_activeSession!.customer.name == null ||
             _activeSession!.customer.name!.trim().isEmpty)) {
+      try {
+        final refreshed = await widget.auth.restore(_activeSession!.token);
+        if (!mounted) return;
+        _activeSession = refreshed;
+        widget.onAuthenticated(refreshed);
+        nameController.text = refreshed.customer.name?.trim() ?? '';
+      } catch (_) {}
+    }
+    if (_activeSession != null &&
+        (_activeSession!.customer.name == null ||
+            _activeSession!.customer.name!.trim().isEmpty)) {
       final ok = await _promptBrandCustomerName(_activeSession!);
       if (!ok || !mounted) return;
     }
