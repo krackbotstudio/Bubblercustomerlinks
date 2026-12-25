@@ -197,53 +197,6 @@ Future<CustomerSession> loginBrandByPhone(
   PublicBrandSummary brand,
 ) async {
   final canonicalPhone = normalizeIndianPhone(phone);
-  if (brand.isExternal) {
-    final cached = await ExternalBrandSessionCache.get(
-      client,
-      brand.apiBaseUrl!,
-      canonicalPhone,
-    );
-    if (cached != null) return cached;
-    // Try passwordless mobile/login on the external API first if supported.
-    try {
-      final extBase = brand.apiBaseUrl!.replaceFirst(RegExp(r'/+$'), '');
-      final resp = await client
-          .post(
-            Uri.parse('$extBase/auth/customer/mobile/login'),
-            headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({'phone': canonicalPhone}),
-          )
-          .timeout(const Duration(seconds: 10));
-      if (resp.statusCode >= 200 && resp.statusCode < 300) {
-        final decoded = jsonDecode(resp.body);
-        if (decoded is Map && decoded['token'] is String) {
-          final token = (decoded['token'] as String).trim();
-          if (token.isNotEmpty) {
-            final userRaw = decoded['user'];
-            final profile = userRaw is Map
-                ? CustomerProfile(
-                    id: (userRaw['id'] ?? '') as String,
-                    phone: (userRaw['phone'] ?? canonicalPhone) as String,
-                    name: userRaw['name'] as String?,
-                    email: userRaw['email'] as String?,
-                  )
-                : CustomerProfile(id: '', phone: canonicalPhone);
-            final session = CustomerSession(token, profile);
-            await ExternalBrandSessionCache.save(
-              brand.apiBaseUrl!,
-              canonicalPhone,
-              session,
-            );
-            return session;
-          }
-        }
-      }
-    } catch (_) {}
-    throw ApiException(
-      'Verify your phone with ${brand.name} to continue.',
-      401,
-    );
-  }
   final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
   final uri = Uri.parse('$base/auth/customer/mobile/login');
   final resp = await client
@@ -294,20 +247,15 @@ Future<List<BubblerBrandOrder>> fetchAllBrandOrders(
           canonicalPhone,
           entry.brand,
         );
-        final brandBase = (entry.brand.isExternal
-                ? entry.brand.apiBaseUrl!
-                : base)
-            .replaceFirst(RegExp(r'/+$'), '');
+        final brandBase = base.replaceFirst(RegExp(r'/+$'), '');
         final ordersUri = Uri.parse('$brandBase/orders');
         final resp = await client
             .get(
               ordersUri,
               headers: {
                 'Authorization': 'Bearer ${session.token}',
-                if (!entry.brand.isExternal) ...{
-                  'X-Brand-Code': entry.brand.code,
-                  'X-Brand-Id': entry.brand.id,
-                },
+                'X-Brand-Code': entry.brand.code,
+                'X-Brand-Id': entry.brand.id,
               },
             )
             .timeout(const Duration(seconds: 15));

@@ -18,9 +18,7 @@ import 'addresses_screen.dart';
 import 'orders_screen.dart';
 import 'profile_screen.dart';
 import 'configure_url.dart';
-import 'brand_selector_screen.dart';
 import 'push_notifications.dart';
-import 'root_booking_flow.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -133,7 +131,7 @@ class _CustomerShellState extends State<CustomerShell> {
   BrandInfo? brand;
   List<String> banners = [];
   late bool login;
-  bool loading = true, failed = false;
+  bool loading = true, failed = false, notFound = false;
   int tab = 0;
   List<SavedAddress> addresses = [];
   SavedAddress? selectedAddress;
@@ -141,7 +139,6 @@ class _CustomerShellState extends State<CustomerShell> {
   int activeOrderCount = 0;
   bool loadingOrders = false;
   late bool showBrandSelector;
-  bool showAllBrandsGrid = false;
 
   static const _tabSlugs = ['home', 'prices', 'orders', 'profile'];
 
@@ -324,6 +321,7 @@ class _CustomerShellState extends State<CustomerShell> {
     setState(() {
       loading = true;
       failed = false;
+      notFound = false;
     });
     try {
       final result =
@@ -339,6 +337,14 @@ class _CustomerShellState extends State<CustomerShell> {
         brand = result;
         loading = false;
       });
+    } on BrandNotFoundException {
+      if (mounted) {
+        setState(() {
+          notFound = true;
+          failed = true;
+          loading = false;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -578,84 +584,68 @@ class _CustomerShellState extends State<CustomerShell> {
 
   @override
   Widget build(BuildContext context) {
-    if (showBrandSelector && !showAllBrandsGrid) {
-      return RootBookingFlow(
-        client: client,
-        auth: auth,
-        accounts: accounts,
-        session: session,
-        onAuthenticated: (s) async {
-          await sessionStore.write(s.token);
-          if (!mounted) return;
-          setState(() => session = s);
-          loadAddresses();
-          loadActiveOrders();
-        },
-        onBrowseAll: () => setState(() => showAllBrandsGrid = true),
-        onBrandColorChanged: widget.onBrandColorChanged,
-        onOpenBrand: (selected, info, {int initialTab = 0}) async {
-          BrandColors.setDynamicColors(
-            selected.primaryColor,
-            selected.secondaryColor,
-          );
-          widget.onBrandColorChanged?.call();
-          updateBrowserBranding(info.name, info.displayLogo);
-          updateBrowserUrl('/${selected.code}/${_tabSlugs[initialTab.clamp(0, 3)]}');
-          setState(() {
-            showBrandSelector = false;
-            showAllBrandsGrid = false;
-            brand = info;
-            tab = initialTab;
-            login = false;
-            loading = false;
-            failed = false;
-          });
-          if (session != null) {
-            loadAddresses();
-            loadActiveOrders();
-          }
-          try {
-            final result = await BrandApi(client).loadBanners();
-            if (mounted) setState(() => banners = result);
-          } catch (_) {}
-        },
-      );
-    }
-
-    if (showBrandSelector) {
-      return BrandSelectorScreen(
-        loadBrands: () => BrandApi(client).loadAllBrands(),
-        onSelectBrand: (selected) async {
-          setState(() {
-            showBrandSelector = false;
-            loading = true;
-            failed = false;
-          });
-          updateBrowserUrl('/${selected.code}/${_tabSlugs[tab.clamp(0, 3)]}');
-          try {
-            final b = await BrandApi(client).loadForSlug(selected.code);
-            if (!mounted) return;
-            updateBrowserBranding(b.name, b.displayLogo);
-            BrandColors.setDynamicColors(b.primaryColor, b.secondaryColor);
-            widget.onBrandColorChanged?.call();
-            setState(() {
-              brand = b;
-              loading = false;
-              failed = false;
-            });
-            try {
-              final result = await BrandApi(client).loadBanners();
-              if (mounted) setState(() => banners = result);
-            } catch (_) {}
-          } catch (_) {
-            if (mounted) {
-              setState(() {
-                failed = true;
-                loading = false;
-              });
-            }
-          }
-        },
+    if (showBrandSelector || notFound) {
+      return Theme(
+        data: customerTheme(widget.dark),
+        child: Scaffold(
+          body: DecoratedBox(
+            decoration: pageBackdrop(widget.dark),
+            child: SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
+                      decoration: neuRaised(
+                        widget.dark,
+                        radius: 28,
+                        depth: 8,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '404',
+                            style: TextStyle(
+                              fontFamily: Bubbler.display,
+                              fontSize: 56,
+                              fontWeight: FontWeight.w800,
+                              color: Theme.of(context).colorScheme.primary,
+                              height: 1,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            notFound ? 'Brand not found' : 'Page not found',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            notFound
+                                ? 'This brand link is inactive or does not exist. Please check your brand URL.'
+                                : 'Please open a valid brand link (for example, /brandname) to continue.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              height: 1.5,
+                              color: mutedText(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       );
     }
 
@@ -676,10 +666,6 @@ class _CustomerShellState extends State<CustomerShell> {
                         brand: brand,
                         enableVideo: widget.enableVideo,
                         onSkip: () => navigate(tab),
-                        onChangeBrand: () {
-                          updateBrowserUrl('/');
-                          setState(() => showBrandSelector = true);
-                        },
                       )
                     : Column(
                         children: [

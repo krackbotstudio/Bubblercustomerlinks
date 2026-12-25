@@ -18,8 +18,7 @@ class CustomerProfile {
         data['id'] is! String ||
         data['phone'] is! String ||
         (data['role'] as String? ?? '').toUpperCase() != 'CUSTOMER' ||
-        (!AppConfig.isExternalBrand &&
-            data['brandId'] != null &&
+        (data['brandId'] != null &&
             data['brandId'] != AppConfig.brandId)) {
       throw ApiException('Please use a ${AppConfig.brandName} customer account.');
     }
@@ -68,10 +67,8 @@ class AuthApi implements CustomerAuth {
       '/auth/customer/otp/request',
       body: {
         'phone': normalized,
-        if (!AppConfig.isExternalBrand) ...{
-          'brandCode': AppConfig.brandCode,
-          'brandId': AppConfig.brandId,
-        },
+        'brandCode': AppConfig.brandCode,
+        'brandId': AppConfig.brandId,
         'channel': channel ?? 'whatsapp',
       },
     );
@@ -101,10 +98,8 @@ class AuthApi implements CustomerAuth {
         'phone': phone,
         'otp': code,
         'requestId': requestId,
-        if (!AppConfig.isExternalBrand) ...{
-          'brandCode': AppConfig.brandCode,
-          'brandId': AppConfig.brandId,
-        },
+        'brandCode': AppConfig.brandCode,
+        'brandId': AppConfig.brandId,
       },
     );
     if (data is! Map ||

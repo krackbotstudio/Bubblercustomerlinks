@@ -117,17 +117,15 @@ class CustomerNotificationService with WidgetsBindingObserver {
       // 1. Check active brand's /notifications feed if a session is present.
       if (_session != null) {
         try {
-          final base = AppConfig.effectiveApiUrl.replaceFirst(RegExp(r'/+$'), '');
+          final base = AppConfig.apiUrl.replaceFirst(RegExp(r'/+$'), '');
           final resp = await _client!
               .get(
                 Uri.parse('$base/notifications'),
                 headers: {
                   'Authorization': 'Bearer ${_session!.token}',
-                  if (!AppConfig.isExternalBrand &&
-                      AppConfig.brandCode.isNotEmpty)
+                  if (AppConfig.brandCode.isNotEmpty)
                     'X-Brand-Code': AppConfig.brandCode,
-                  if (!AppConfig.isExternalBrand &&
-                      AppConfig.brandId.isNotEmpty)
+                  if (AppConfig.brandId.isNotEmpty)
                     'X-Brand-Id': AppConfig.brandId,
                 },
               )
